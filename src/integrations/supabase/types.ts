@@ -14,16 +14,215 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      events: {
+        Row: {
+          address: string | null
+          category: string
+          created_at: string
+          description: string | null
+          ends_at: string | null
+          id: string
+          starts_at: string
+          title: string
+          topic: string | null
+        }
+        Insert: {
+          address?: string | null
+          category?: string
+          created_at?: string
+          description?: string | null
+          ends_at?: string | null
+          id?: string
+          starts_at: string
+          title: string
+          topic?: string | null
+        }
+        Update: {
+          address?: string | null
+          category?: string
+          created_at?: string
+          description?: string | null
+          ends_at?: string | null
+          id?: string
+          starts_at?: string
+          title?: string
+          topic?: string | null
+        }
+        Relationships: []
+      }
+      gallery_photos: {
+        Row: {
+          category: string
+          created_at: string
+          description: string | null
+          id: string
+          image_url: string
+          taken_on: string | null
+          title: string | null
+        }
+        Insert: {
+          category?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          image_url: string
+          taken_on?: string | null
+          title?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          description?: string | null
+          id?: string
+          image_url?: string
+          taken_on?: string | null
+          title?: string | null
+        }
+        Relationships: []
+      }
+      locations: {
+        Row: {
+          address: string | null
+          id: string
+          kind: string
+          latitude: number
+          longitude: number
+          name: string
+        }
+        Insert: {
+          address?: string | null
+          id?: string
+          kind: string
+          latitude: number
+          longitude: number
+          name: string
+        }
+        Update: {
+          address?: string | null
+          id?: string
+          kind?: string
+          latitude?: number
+          longitude?: number
+          name?: string
+        }
+        Relationships: []
+      }
+      members: {
+        Row: {
+          address: string | null
+          bio: string | null
+          birth_date: string | null
+          created_at: string
+          full_name: string
+          id: string
+          latitude: number | null
+          longitude: number | null
+          phone: string | null
+          photo_url: string | null
+          role_title: string
+          show_on_map: boolean
+          updated_at: string
+        }
+        Insert: {
+          address?: string | null
+          bio?: string | null
+          birth_date?: string | null
+          created_at?: string
+          full_name: string
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          phone?: string | null
+          photo_url?: string | null
+          role_title?: string
+          show_on_map?: boolean
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          bio?: string | null
+          birth_date?: string | null
+          created_at?: string
+          full_name?: string
+          id?: string
+          latitude?: number | null
+          longitude?: number | null
+          phone?: string | null
+          photo_url?: string | null
+          role_title?: string
+          show_on_map?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
-      [_ in never]: never
+      members_public: {
+        Row: {
+          bio: string | null
+          birth_date: string | null
+          full_name: string | null
+          id: string | null
+          latitude: number | null
+          longitude: number | null
+          photo_url: string | null
+          role_title: string | null
+        }
+        Insert: {
+          bio?: string | null
+          birth_date?: string | null
+          full_name?: string | null
+          id?: string | null
+          latitude?: never
+          longitude?: never
+          photo_url?: string | null
+          role_title?: string | null
+        }
+        Update: {
+          bio?: string | null
+          birth_date?: string | null
+          full_name?: string | null
+          id?: string | null
+          latitude?: never
+          longitude?: never
+          photo_url?: string | null
+          role_title?: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "leader" | "member"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +349,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["leader", "member"],
+    },
   },
 } as const
