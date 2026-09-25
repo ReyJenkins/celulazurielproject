@@ -64,7 +64,7 @@ function AuthForm() {
         ? await supabase.auth.signInWithPassword({ email, password })
         : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/admin` } });
     setBusy(false);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     if (mode === "up") toast.success("Conta criada! Confirme pelo e-mail se solicitado.");
   };
   return (
@@ -120,7 +120,7 @@ function MembersTab() {
   const remove = async (id: string) => {
     if (!confirm("Remover este membro?")) return;
     const { error } = await supabase.from("members").delete().eq("id", id);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     refresh();
   };
   return (
@@ -173,7 +173,7 @@ function EventsTab() {
       description: text(fd, "description"),
       starts_at: new Date(String(fd.get("starts_at"))).toISOString(),
     });
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     toast.success("Evento criado");
     form.reset();
     refresh();
@@ -181,7 +181,7 @@ function EventsTab() {
   const remove = async (id: string) => {
     if (!confirm("Remover este evento?")) return;
     const { error } = await supabase.from("events").delete().eq("id", id);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     refresh();
   };
   return (
@@ -245,7 +245,7 @@ function PhotosTab() {
   const remove = async (id: string) => {
     if (!confirm("Remover esta foto?")) return;
     const { error } = await supabase.from("gallery_photos").delete().eq("id", id);
-    if (error) return toast.error(error.message);
+    if (error) { toast.error(error.message); return; }
     refresh();
   };
   return (
