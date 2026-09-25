@@ -9,9 +9,9 @@ import { birthdayDay, birthdayMonth, MONTHS_PT, publicMembersQuery } from "@/lib
 export const Route = createFileRoute("/aniversariantes")({
   head: () => ({
     meta: [
-      { title: "Aniversariantes do mês — Célula Videira" },
-      { name: "description", content: "Celebre com a gente os aniversariantes do mês da Célula Videira." },
-      { property: "og:title", content: "Aniversariantes do mês — Célula Videira" },
+      { title: "Aniversariantes do mês — Célula Zuriel" },
+      { name: "description", content: "Celebre com a gente os aniversariantes do mês da Célula Zuriel." },
+      { property: "og:title", content: "Aniversariantes do mês — Célula Zuriel" },
       { property: "og:description", content: "Quem faz aniversário este mês na nossa célula." },
     ],
   }),

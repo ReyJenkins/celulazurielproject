@@ -8,12 +8,12 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
-
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { supabase } from "@/integrations/supabase/client";
+import icone from "@/assets/novo-logo-celula.jpg";
 
 function NotFoundComponent() {
   return (
@@ -80,13 +80,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Célula Videira — portal da célula" },
+      { title: "Célula Zuriel — portal da célula" },
       {
         name: "description",
         content:
           "Portal da célula da Igreja Videira: mapa, membros, galeria, agenda e aniversariantes do mês.",
       },
-      { property: "og:title", content: "Célula Videira — portal da célula" },
+      { property: "og:title", content: "Célula Zuriel — portal da célula" },
       {
         property: "og:description",
         content: "Mapa, membros, galeria, agenda e aniversariantes da nossa célula.",
@@ -102,7 +102,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Karla:wght@400;500;600;700&display=swap",
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href:icone, type: "image/png" },
     ],
   }),
   shellComponent: RootShell,

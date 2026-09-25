@@ -16,13 +16,13 @@ const MapWidget = lazy(() => import("@/components/MapWidget"));
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Célula Videira — nossa casa, nossa família" },
+      { title: "Célula Zuriel — nossa casa, nossa família" },
       {
         name: "description",
         content:
           "Conheça a célula da Igreja Videira: onde nos reunimos, quem faz parte e o que vem pela frente.",
       },
-      { property: "og:title", content: "Célula Videira — nossa casa, nossa família" },
+      { property: "og:title", content: "Célula Zuriel — nossa casa, nossa família" },
       {
         property: "og:description",
         content: "Mapa da célula, diretório de membros e próximos encontros.",
@@ -92,7 +92,7 @@ function Home() {
             },
             {
               icon: CalendarDays,
-              title: "Toda quarta, 19h30",
+              title: "Todo Sábado, 19h30",
               text: "Reunião semanal na Casa de Paz, com louvor, Palavra e um cafezinho ao final.",
             },
           ].map((item) => (

@@ -24,7 +24,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
               <Grape className="size-5 text-primary-foreground" />
             </span>
             <span className="leading-tight">
-              <span className="block font-display text-base font-semibold">Célula Videira</span>
+              <span className="block font-display text-base font-semibold">Célula Zuriel</span>
               <span className="eyebrow text-[0.6rem]">Igreja Videira</span>
             </span>
           </Link>
@@ -85,16 +85,16 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <footer className="border-t border-border/70 bg-secondary/50">
         <div className="mx-auto grid w-full max-w-6xl gap-6 px-5 py-10 text-sm text-muted-foreground sm:grid-cols-2">
           <div>
-            <p className="font-display text-base font-semibold text-foreground">Célula Videira</p>
+            <p className="font-display text-base font-semibold text-foreground">Célula Zuriel</p>
             <p className="mt-2 max-w-sm">
               Uma casa aberta, uma família de fé. Nos reunimos toda semana para orar, estudar a
               Palavra e cuidar uns dos outros.
             </p>
           </div>
           <div className="sm:text-right">
-            <p>Rua das Palmeiras, 45 — Setor Bueno, Goiânia/GO</p>
-            <p className="mt-1">Reuniões às quartas, 19h30</p>
-            <p className="mt-4 text-xs">© {new Date().getFullYear()} Célula Videira</p>
+            <p>Rua Quararibéia, 367 — Campo Grande, SP</p>
+            <p className="mt-1">Reuniões Sábado, 19h30</p>
+            <p className="mt-4 text-xs">© {new Date().getFullYear()} Célula Zuriel</p>
           </div>
         </div>
       </footer>

@@ -11,9 +11,9 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/galeria")({
   head: () => ({
     meta: [
-      { title: "Galeria — Célula Videira" },
-      { name: "description", content: "Fotos dos encontros, ações e celebrações da Célula Videira." },
-      { property: "og:title", content: "Galeria — Célula Videira" },
+      { title: "Galeria — Célula Zuriel" },
+      { name: "description", content: "Fotos dos encontros, ações e celebrações da Célula Zuriel." },
+      { property: "og:title", content: "Galeria — Célula Zuriel" },
       { property: "og:description", content: "Momentos da nossa célula em fotos." },
     ],
   }),

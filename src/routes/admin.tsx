@@ -16,9 +16,9 @@ import { adminMembersQuery, eventsQuery, formatDateTimePt, galleryQuery } from "
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Área do líder — Célula Videira" },
+      { title: "Área do líder — Célula Zuriel" },
       { name: "description", content: "Área restrita para o líder gerenciar membros, eventos e fotos." },
-      { property: "og:title", content: "Área do líder — Célula Videira" },
+      { property: "og:title", content: "Área do líder — Célula Zuriel" },
       { property: "og:description", content: "Gestão da célula." },
       { name: "robots", content: "noindex" },
     ],

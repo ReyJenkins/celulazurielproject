@@ -8,9 +8,9 @@ import { eventsQuery, formatDateTimePt, type CellEvent } from "@/lib/cell-data";
 export const Route = createFileRoute("/agenda")({
   head: () => ({
     meta: [
-      { title: "Agenda — Célula Videira" },
-      { name: "description", content: "Próximas reuniões, temas e eventos da Célula Videira." },
-      { property: "og:title", content: "Agenda — Célula Videira" },
+      { title: "Agenda — Célula Zuriel" },
+      { name: "description", content: "Próximas reuniões, temas e eventos da Célula Zuriel." },
+      { property: "og:title", content: "Agenda — Célula Zuriel" },
       { property: "og:description", content: "Confira os próximos encontros da célula." },
     ],
   }),
