@@ -15,6 +15,13 @@
       "when": 1790253879727,
       "tag": "0001_storage_policies_first_leader_and_gallery_seed",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790938614507,
+      "tag": "0002_migration",
+      "breakpoints": true
     }
   ]
 }
