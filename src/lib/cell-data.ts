@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/sb";
+import { supabase } from "@/integrations/supabase/client";
 
 export type PublicMember = {
   id: string;

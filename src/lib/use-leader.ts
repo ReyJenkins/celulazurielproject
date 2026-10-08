@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
-import { supabase } from "@/lib/sb";
+import { supabase } from "@/integrations/supabase/client";
 
 /** Sessão atual + se a pessoa tem o papel de líder da célula. */
 export function useLeader() {
