@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { supabase } from "@/lib/sb";
+import { supabase } from "@/integrations/supabase/client";
 import { useLeader } from "@/lib/use-leader";
 import { adminMembersQuery, eventsQuery, formatDateTimePt, galleryQuery } from "@/lib/cell-data";
 

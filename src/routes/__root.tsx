@@ -12,7 +12,7 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { supabase } from "@/lib/sb";
+import { supabase } from "@/integrations/supabase/client";
 import icone from "@/assets/novo-logo-celula.jpg";
 
 function NotFoundComponent() {
