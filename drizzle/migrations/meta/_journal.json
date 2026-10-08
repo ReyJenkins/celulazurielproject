@@ -8,6 +8,13 @@
       "when": 1791384407677,
       "tag": "0000_fuzzy_clint_barton",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1790938614507,
+      "tag": "0002_migration",
+      "breakpoints": true
     }
   ]
 }
