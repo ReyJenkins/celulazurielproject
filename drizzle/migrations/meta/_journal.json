@@ -5,15 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1790253797455,
-      "tag": "0000_create_cell_portal_schema",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1790253879727,
-      "tag": "0001_storage_policies_first_leader_and_gallery_seed",
+      "when": 1791384407677,
+      "tag": "0000_fuzzy_clint_barton",
       "breakpoints": true
     }
   ]
