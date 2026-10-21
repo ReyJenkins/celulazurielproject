@@ -3,6 +3,7 @@ import { Grape, Menu } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useLeader } from "@/lib/use-leader";
 
 const NAV = [
   { to: "/", label: "Início" },
@@ -14,6 +15,7 @@ const NAV = [
 
 export function SiteLayout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const { isMaster } = useLeader();
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -41,6 +43,9 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 {item.label}
               </Link>
             ))}
+            {isMaster && (
+              <Link to="/aprovacoes" className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Aprovações</Link>
+            )}
             <Button asChild size="sm" className="ml-2">
               <Link to="/admin">Área do líder</Link>
             </Button>
@@ -69,6 +74,9 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 {item.label}
               </Link>
             ))}
+            {isMaster && (
+              <Link to="/aprovacoes" onClick={() => setOpen(false)} className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground">Aprovações</Link>
+            )}
             <Link
               to="/admin"
               onClick={() => setOpen(false)}

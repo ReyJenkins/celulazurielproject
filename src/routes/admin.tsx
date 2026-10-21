@@ -11,6 +11,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { useLeader } from "@/lib/use-leader";
+import { excluirOuSolicitar, type TabelaAlvo } from "@/lib/solicitacoes";
+import { resetPasswordWithPin } from "@/lib/pin-reset.functions";
+import { useServerFn } from "@tanstack/react-start";
 import { adminMembersQuery, eventsQuery, formatDateTimePt, galleryQuery } from "@/lib/cell-data";
 
 export const Route = createFileRoute("/admin")({
@@ -52,35 +55,77 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 function AuthForm() {
-  const [mode, setMode] = useState<"in" | "up">("in");
+  const [mode, setMode] = useState<"in" | "up" | "pin">("in");
   const [busy, setBusy] = useState(false);
+  const reset = useServerFn(resetPasswordWithPin);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const email = String(fd.get("email")), password = String(fd.get("password"));
     setBusy(true);
-    const { error } =
-      mode === "in"
-        ? await supabase.auth.signInWithPassword({ email, password })
-        : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/admin` } });
-    setBusy(false);
-    if (error) { toast.error(error.message); return; }
-    if (mode === "up") toast.success("Conta criada! Confirme pelo e-mail se solicitado.");
+    try {
+      if (mode === "pin") {
+        const r = await reset({ data: { email, pin: String(fd.get("pin")), password } });
+        if (r.ok) { toast.success(r.message); setMode("in"); } else toast.error(r.message);
+        return;
+      }
+      if (mode === "in") {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) { toast.error(error.message); return; }
+        await supabase.rpc("registrar_acesso" as never);
+      } else {
+        const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/admin` } });
+        if (error) { toast.error(error.message); return; }
+        toast.success("Conta criada! Confirme pelo e-mail se solicitado e aguarde a liberação.");
+      }
+    } catch (err) {
+      toast.error((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <form onSubmit={submit} className="surface-card mx-auto grid max-w-sm gap-4 p-6">
-      <h1 className="font-display text-2xl">{mode === "in" ? "Entrar" : "Criar conta"}</h1>
+      <h1 className="font-display text-2xl">{mode === "in" ? "Entrar" : mode === "up" ? "Criar conta" : "Esqueci minha senha"}</h1>
       <Field label="E-mail"><Input name="email" type="email" required /></Field>
-      <Field label="Senha"><Input name="password" type="password" minLength={6} required /></Field>
-      <Button disabled={busy}>{mode === "in" ? "Entrar" : "Cadastrar"}</Button>
+      {mode === "pin" && <Field label="PIN de segurança (6 dígitos)"><Input name="pin" inputMode="numeric" pattern="\\d{6}" maxLength={6} required /></Field>}
+      <Field label={mode === "pin" ? "Nova senha" : "Senha"}><Input name="password" type="password" minLength={6} required /></Field>
+      <Button disabled={busy}>{mode === "in" ? "Entrar" : mode === "up" ? "Cadastrar" : "Redefinir senha"}</Button>
       <button type="button" className="text-sm text-muted-foreground underline" onClick={() => setMode(mode === "in" ? "up" : "in")}>
         {mode === "in" ? "Não tem conta? Cadastre-se" : "Já tenho conta"}
       </button>
+      {mode === "in" && (
+        <button type="button" className="text-sm text-muted-foreground underline" onClick={() => setMode("pin")}>Esqueci minha senha</button>
+      )}
     </form>
   );
 }
 
-function MembersTab() {
+function PinCard() {
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const pin = String(new FormData(form).get("pin"));
+    setBusy(true);
+    const { error } = await supabase.rpc("definir_pin" as never, { _pin: pin } as never);
+    setBusy(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success("PIN salvo");
+    form.reset();
+  };
+  return (
+    <form onSubmit={submit} className="surface-card mx-auto mt-6 flex max-w-md items-end gap-3 p-4">
+      <div className="grid flex-1 gap-1.5">
+        <Label>PIN de recuperação de senha</Label>
+        <Input name="pin" inputMode="numeric" pattern="\\d{6}" maxLength={6} placeholder="6 dígitos" required />
+      </div>
+      <Button disabled={busy} variant="outline">Salvar PIN</Button>
+    </form>
+  );
+}
+
+function MembersTab({ isMaster }: { isMaster: boolean }) {
   const qc = useQueryClient();
   const { data } = useQuery(adminMembersQuery);
   const [busy, setBusy] = useState(false);
@@ -118,10 +163,8 @@ function MembersTab() {
     }
   };
   const remove = async (id: string) => {
-    if (!confirm("Remover este membro?")) return;
-    const { error } = await supabase.from("members").delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    refresh();
+    if (!confirm(isMaster ? "Remover este membro?" : "Enviar pedido de exclusão para o Master?")) return;
+    if (await excluirOuSolicitar("members" satisfies TabelaAlvo, id, isMaster)) refresh();
   };
   return (
     <div className="grid gap-8 lg:grid-cols-2">
@@ -157,7 +200,7 @@ function MembersTab() {
   );
 }
 
-function EventsTab() {
+function EventsTab({ isMaster }: { isMaster: boolean }) {
   const qc = useQueryClient();
   const { data } = useQuery(eventsQuery);
   const refresh = () => void qc.invalidateQueries({ queryKey: ["events"] });
@@ -179,10 +222,8 @@ function EventsTab() {
     refresh();
   };
   const remove = async (id: string) => {
-    if (!confirm("Remover este evento?")) return;
-    const { error } = await supabase.from("events").delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    refresh();
+    if (!confirm(isMaster ? "Remover este evento?" : "Enviar pedido de exclusão para o Master?")) return;
+    if (await excluirOuSolicitar("events" satisfies TabelaAlvo, id, isMaster)) refresh();
   };
   return (
     <div className="grid gap-8 lg:grid-cols-2">
@@ -213,7 +254,7 @@ function EventsTab() {
   );
 }
 
-function PhotosTab() {
+function PhotosTab({ isMaster }: { isMaster: boolean }) {
   const qc = useQueryClient();
   const { data } = useQuery(galleryQuery);
   const [busy, setBusy] = useState(false);
@@ -243,10 +284,8 @@ function PhotosTab() {
     }
   };
   const remove = async (id: string) => {
-    if (!confirm("Remover esta foto?")) return;
-    const { error } = await supabase.from("gallery_photos").delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    refresh();
+    if (!confirm(isMaster ? "Remover esta foto?" : "Enviar pedido de exclusão para o Master?")) return;
+    if (await excluirOuSolicitar("gallery_photos" satisfies TabelaAlvo, id, isMaster)) refresh();
   };
   return (
     <div className="grid gap-8 lg:grid-cols-2">
@@ -274,7 +313,7 @@ function PhotosTab() {
 }
 
 function AdminPage() {
-  const { user, isLeader, loading } = useLeader();
+  const { user, profile, isLeader, isMaster, loading } = useLeader();
   return (
     <SiteLayout>
       <section className="mx-auto w-full max-w-6xl px-5 py-14">
@@ -282,11 +321,23 @@ function AdminPage() {
           <p className="text-sm text-muted-foreground">Carregando...</p>
         ) : !user ? (
           <AuthForm />
+        ) : profile?.status_acesso !== "Aprovado" ? (
+          <>
+            <div className="surface-card mx-auto max-w-md p-6 text-center">
+              <h1 className="font-display text-2xl">{profile?.status_acesso === "Bloqueado" ? "Acesso bloqueado" : "Aguardando liberação do administrador"}</h1>
+              <p className="mt-2 text-sm text-muted-foreground">Seu cadastro precisa ser aprovado pelo Master antes de usar o sistema.</p>
+              <Button className="mt-4" variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
+            </div>
+            <PinCard />
+          </>
         ) : !isLeader ? (
-          <div className="surface-card mx-auto max-w-md p-6 text-center">
-            <p>Sua conta não tem acesso de líder.</p>
-            <Button className="mt-4" variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
-          </div>
+          <>
+            <div className="surface-card mx-auto max-w-md p-6 text-center">
+              <p>Sua conta (Comum) não tem acesso à gestão.</p>
+              <Button className="mt-4" variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
+            </div>
+            <PinCard />
+          </>
         ) : (
           <>
             <div className="flex items-center justify-between">
@@ -302,10 +353,11 @@ function AdminPage() {
                 <TabsTrigger value="eventos">Eventos</TabsTrigger>
                 <TabsTrigger value="fotos">Fotos</TabsTrigger>
               </TabsList>
-              <TabsContent value="membros" className="mt-6"><MembersTab /></TabsContent>
-              <TabsContent value="eventos" className="mt-6"><EventsTab /></TabsContent>
-              <TabsContent value="fotos" className="mt-6"><PhotosTab /></TabsContent>
+              <TabsContent value="membros" className="mt-6"><MembersTab isMaster={isMaster} /></TabsContent>
+              <TabsContent value="eventos" className="mt-6"><EventsTab isMaster={isMaster} /></TabsContent>
+              <TabsContent value="fotos" className="mt-6"><PhotosTab isMaster={isMaster} /></TabsContent>
             </Tabs>
+            <PinCard />
           </>
         )}
       </section>
