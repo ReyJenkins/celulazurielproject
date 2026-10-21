@@ -19,6 +19,7 @@ export type Database = {
           address: string | null
           category: string
           created_at: string
+          criado_por: string | null
           description: string | null
           ends_at: string | null
           id: string
@@ -30,6 +31,7 @@ export type Database = {
           address?: string | null
           category?: string
           created_at?: string
+          criado_por?: string | null
           description?: string | null
           ends_at?: string | null
           id?: string
@@ -41,6 +43,7 @@ export type Database = {
           address?: string | null
           category?: string
           created_at?: string
+          criado_por?: string | null
           description?: string | null
           ends_at?: string | null
           id?: string
@@ -48,12 +51,21 @@ export type Database = {
           title?: string
           topic?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "events_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       gallery_photos: {
         Row: {
           category: string
           created_at: string
+          criado_por: string | null
           description: string | null
           id: string
           image_url: string
@@ -63,6 +75,7 @@ export type Database = {
         Insert: {
           category?: string
           created_at?: string
+          criado_por?: string | null
           description?: string | null
           id?: string
           image_url: string
@@ -72,17 +85,53 @@ export type Database = {
         Update: {
           category?: string
           created_at?: string
+          criado_por?: string | null
           description?: string | null
           id?: string
           image_url?: string
           taken_on?: string | null
           title?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "gallery_photos_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      historico_acessos: {
+        Row: {
+          data_acesso: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          data_acesso?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          data_acesso?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "historico_acessos_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       locations: {
         Row: {
           address: string | null
+          criado_por: string | null
           id: string
           kind: string
           latitude: number
@@ -91,6 +140,7 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          criado_por?: string | null
           id?: string
           kind: string
           latitude: number
@@ -99,13 +149,22 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          criado_por?: string | null
           id?: string
           kind?: string
           latitude?: number
           longitude?: number
           name?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "locations_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       members: {
         Row: {
@@ -113,6 +172,7 @@ export type Database = {
           bio: string | null
           birth_date: string | null
           created_at: string
+          criado_por: string | null
           full_name: string
           id: string
           latitude: number | null
@@ -128,6 +188,7 @@ export type Database = {
           bio?: string | null
           birth_date?: string | null
           created_at?: string
+          criado_por?: string | null
           full_name: string
           id?: string
           latitude?: number | null
@@ -143,6 +204,7 @@ export type Database = {
           bio?: string | null
           birth_date?: string | null
           created_at?: string
+          criado_por?: string | null
           full_name?: string
           id?: string
           latitude?: number | null
@@ -153,7 +215,105 @@ export type Database = {
           show_on_map?: boolean
           updated_at?: string
         }
+        Relationships: [
+          {
+            foreignKeyName: "members_criado_por_fkey"
+            columns: ["criado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          email: string | null
+          id: string
+          nome: string | null
+          papel: Database["public"]["Enums"]["papel_usuario"]
+          pin_hash: string | null
+          pin_tentativas: number
+          status_acesso: Database["public"]["Enums"]["status_acesso"]
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          email?: string | null
+          id: string
+          nome?: string | null
+          papel?: Database["public"]["Enums"]["papel_usuario"]
+          pin_hash?: string | null
+          pin_tentativas?: number
+          status_acesso?: Database["public"]["Enums"]["status_acesso"]
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string | null
+          id?: string
+          nome?: string | null
+          papel?: Database["public"]["Enums"]["papel_usuario"]
+          pin_hash?: string | null
+          pin_tentativas?: number
+          status_acesso?: Database["public"]["Enums"]["status_acesso"]
+          updated_at?: string
+        }
         Relationships: []
+      }
+      solicitacoes_alteracao: {
+        Row: {
+          created_at: string
+          dados_novos: Json | null
+          id: string
+          registro_id: string
+          revisado_em: string | null
+          revisado_por: string | null
+          solicitante_id: string
+          status: string
+          tabela_alvo: string
+          tipo_solicitacao: string
+        }
+        Insert: {
+          created_at?: string
+          dados_novos?: Json | null
+          id?: string
+          registro_id: string
+          revisado_em?: string | null
+          revisado_por?: string | null
+          solicitante_id?: string
+          status?: string
+          tabela_alvo: string
+          tipo_solicitacao: string
+        }
+        Update: {
+          created_at?: string
+          dados_novos?: Json | null
+          id?: string
+          registro_id?: string
+          revisado_em?: string | null
+          revisado_por?: string | null
+          solicitante_id?: string
+          status?: string
+          tabela_alvo?: string
+          tipo_solicitacao?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "solicitacoes_alteracao_revisado_por_fkey"
+            columns: ["revisado_por"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "solicitacoes_alteracao_solicitante_id_fkey"
+            columns: ["solicitante_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
@@ -213,6 +373,11 @@ export type Database = {
       }
     }
     Functions: {
+      decidir_solicitacao: {
+        Args: { _aprovar: boolean; _id: string }
+        Returns: undefined
+      }
+      definir_pin: { Args: { _pin: string }; Returns: undefined }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -220,9 +385,20 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_editor: { Args: never; Returns: boolean }
+      is_master: { Args: never; Returns: boolean }
+      meu_papel: {
+        Args: never
+        Returns: Database["public"]["Enums"]["papel_usuario"]
+      }
+      registrar_acesso: { Args: never; Returns: undefined }
+      tem_pin: { Args: never; Returns: boolean }
+      verificar_pin: { Args: { _email: string; _pin: string }; Returns: string }
     }
     Enums: {
       app_role: "leader" | "member"
+      papel_usuario: "Master" | "Admin" | "Comum"
+      status_acesso: "Pendente" | "Aprovado" | "Bloqueado"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -351,6 +527,8 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["leader", "member"],
+      papel_usuario: ["Master", "Admin", "Comum"],
+      status_acesso: ["Pendente", "Aprovado", "Bloqueado"],
     },
   },
 } as const
