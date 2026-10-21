@@ -1,0 +1,164 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { SiteLayout } from "@/components/SiteLayout";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { supabase } from "@/integrations/supabase/client";
+import { useLeader, type Papel, type Profile } from "@/lib/use-leader";
+import { formatDateTimePt } from "@/lib/cell-data";
+
+export const Route = createFileRoute("/aprovacoes")({
+  head: () => ({
+    meta: [
+      { title: "Central de Aprovações — Célula Zuriel" },
+      { name: "description", content: "Área exclusiva do Master para aprovar usuários e solicitações." },
+      { property: "og:title", content: "Central de Aprovações — Célula Zuriel" },
+      { property: "og:description", content: "Aprovação de usuários e alterações." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: AprovacoesPage,
+});
+
+type Solicitacao = {
+  id: string; tabela_alvo: string; registro_id: string; tipo_solicitacao: string;
+  dados_novos: unknown; status: string; solicitante_id: string; created_at: string;
+};
+
+const TABELAS: Record<string, string> = { members: "Membros", events: "Eventos", gallery_photos: "Fotos", locations: "Locais" };
+
+function UsuariosTab({ meuId }: { meuId: string }) {
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["profiles-all"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("id, email, nome, papel, status_acesso").order("created_at");
+      if (error) throw error;
+      return data as Profile[];
+    },
+  });
+  const update = async (id: string, patch: Partial<Profile>) => {
+    const { error } = await supabase.from("profiles").update(patch as never).eq("id", id);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Usuário atualizado");
+    void qc.invalidateQueries({ queryKey: ["profiles-all"] });
+  };
+  return (
+    <div className="surface-card overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="text-left text-muted-foreground">
+          <tr><th className="p-3">Usuário</th><th className="p-3">Acesso</th><th className="p-3">Nível</th><th className="p-3 text-right">Ações</th></tr>
+        </thead>
+        <tbody>
+          {(data ?? []).map((u) => {
+            const eu = u.id === meuId;
+            return (
+              <tr key={u.id} className="border-t border-border/70">
+                <td className="p-3"><p className="font-medium">{u.nome ?? "—"}</p><p className="text-xs text-muted-foreground">{u.email}</p></td>
+                <td className="p-3"><Badge variant={u.status_acesso === "Aprovado" ? "default" : "secondary"}>{u.status_acesso}</Badge></td>
+                <td className="p-3">
+                  <Select value={u.papel} disabled={eu} onValueChange={(v) => update(u.id, { papel: v as Papel })}>
+                    <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
+                    <SelectContent>{(["Master", "Admin", "Comum"] as const).map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                  </Select>
+                </td>
+                <td className="p-3 text-right">
+                  {eu ? <span className="text-xs text-muted-foreground">Você</span> : (
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" disabled={u.status_acesso === "Aprovado"} onClick={() => update(u.id, { status_acesso: "Aprovado" })}>Aprovar</Button>
+                      <Button size="sm" variant="outline" disabled={u.status_acesso === "Bloqueado"} onClick={() => update(u.id, { status_acesso: "Bloqueado" })}>Desaprovar</Button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SolicitacoesTab() {
+  const qc = useQueryClient();
+  const { data } = useQuery({
+    queryKey: ["solicitacoes-pendentes"],
+    queryFn: async () => {
+      const [{ data: sol, error }, { data: perfis }] = await Promise.all([
+        supabase.from("solicitacoes_alteracao").select("*").eq("status", "Pendente").order("created_at"),
+        supabase.from("profiles").select("id, nome, email"),
+      ]);
+      if (error) throw error;
+      const nomes = new Map((perfis ?? []).map((p) => [p.id, p.nome ?? p.email]));
+      return (sol as Solicitacao[]).map((s) => ({ ...s, solicitante: nomes.get(s.solicitante_id) ?? "—" }));
+    },
+  });
+  const decidir = async (id: string, aprovar: boolean) => {
+    const { error } = await supabase.rpc("decidir_solicitacao" as never, { _id: id, _aprovar: aprovar } as never);
+    if (error) { toast.error(error.message); return; }
+    toast.success(aprovar ? "Solicitação aprovada e aplicada" : "Solicitação recusada");
+    void qc.invalidateQueries();
+  };
+  if (data && data.length === 0) return <p className="text-sm text-muted-foreground">Nenhuma solicitação pendente.</p>;
+  return (
+    <div className="surface-card overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="text-left text-muted-foreground">
+          <tr><th className="p-3">Pedido</th><th className="p-3">Solicitante</th><th className="p-3">Dados</th><th className="p-3 text-right">Ações</th></tr>
+        </thead>
+        <tbody>
+          {(data ?? []).map((s) => (
+            <tr key={s.id} className="border-t border-border/70 align-top">
+              <td className="p-3">
+                <Badge variant={s.tipo_solicitacao === "Exclusão" ? "destructive" : "secondary"}>{s.tipo_solicitacao}</Badge>
+                <p className="mt-1">{TABELAS[s.tabela_alvo] ?? s.tabela_alvo}</p>
+                <p className="text-xs text-muted-foreground">{formatDateTimePt(s.created_at)}</p>
+              </td>
+              <td className="p-3">{s.solicitante}</td>
+              <td className="max-w-xs p-3"><code className="break-all text-xs">{s.dados_novos ? JSON.stringify(s.dados_novos) : s.registro_id}</code></td>
+              <td className="p-3 text-right">
+                <div className="flex justify-end gap-2">
+                  <Button size="sm" onClick={() => decidir(s.id, true)}>Aprovar</Button>
+                  <Button size="sm" variant="outline" onClick={() => decidir(s.id, false)}>Recusar</Button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function AprovacoesPage() {
+  const { user, isMaster, loading } = useLeader();
+  return (
+    <SiteLayout>
+      <section className="mx-auto w-full max-w-6xl px-5 py-14">
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Carregando...</p>
+        ) : !user || !isMaster ? (
+          <div className="surface-card mx-auto max-w-md p-6 text-center"><p>Acesso exclusivo do perfil Master.</p></div>
+        ) : (
+          <>
+            <p className="eyebrow">Master</p>
+            <h1 className="mt-1 font-display text-3xl">Central de Aprovações</h1>
+            <Tabs defaultValue="usuarios" className="mt-8">
+              <TabsList>
+                <TabsTrigger value="usuarios">Usuários</TabsTrigger>
+                <TabsTrigger value="solicitacoes">Solicitações de Alteração/Exclusão</TabsTrigger>
+              </TabsList>
+              <TabsContent value="usuarios" className="mt-6"><UsuariosTab meuId={user.id} /></TabsContent>
+              <TabsContent value="solicitacoes" className="mt-6"><SolicitacoesTab /></TabsContent>
+            </Tabs>
+          </>
+        )}
+      </section>
+    </SiteLayout>
+  );
+}

@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AgendaRouteImport } from './routes/agenda'
 import { Route as AniversariantesRouteImport } from './routes/aniversariantes'
+import { Route as AprovacoesRouteImport } from './routes/aprovacoes'
 import { Route as GaleriaRouteImport } from './routes/galeria'
 import { Route as SobreRouteImport } from './routes/sobre'
 
@@ -36,6 +37,11 @@ const AniversariantesRoute = AniversariantesRouteImport.update({
   path: '/aniversariantes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AprovacoesRoute = AprovacoesRouteImport.update({
+  id: '/aprovacoes',
+  path: '/aprovacoes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GaleriaRoute = GaleriaRouteImport.update({
   id: '/galeria',
   path: '/galeria',
@@ -52,6 +58,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/agenda': typeof AgendaRoute
   '/aniversariantes': typeof AniversariantesRoute
+  '/aprovacoes': typeof AprovacoesRoute
   '/galeria': typeof GaleriaRoute
   '/sobre': typeof SobreRoute
 }
@@ -60,6 +67,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/agenda': typeof AgendaRoute
   '/aniversariantes': typeof AniversariantesRoute
+  '/aprovacoes': typeof AprovacoesRoute
   '/galeria': typeof GaleriaRoute
   '/sobre': typeof SobreRoute
 }
@@ -69,21 +77,36 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/agenda': typeof AgendaRoute
   '/aniversariantes': typeof AniversariantesRoute
+  '/aprovacoes': typeof AprovacoesRoute
   '/galeria': typeof GaleriaRoute
   '/sobre': typeof SobreRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/admin' | '/agenda' | '/aniversariantes' | '/galeria' | '/sobre'
+    | '/'
+    | '/admin'
+    | '/agenda'
+    | '/aniversariantes'
+    | '/aprovacoes'
+    | '/galeria'
+    | '/sobre'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/admin' | '/agenda' | '/aniversariantes' | '/galeria' | '/sobre'
+  to:
+    | '/'
+    | '/admin'
+    | '/agenda'
+    | '/aniversariantes'
+    | '/aprovacoes'
+    | '/galeria'
+    | '/sobre'
   id:
     | '__root__'
     | '/'
     | '/admin'
     | '/agenda'
     | '/aniversariantes'
+    | '/aprovacoes'
     | '/galeria'
     | '/sobre'
   fileRoutesById: FileRoutesById
@@ -93,6 +116,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   AgendaRoute: typeof AgendaRoute
   AniversariantesRoute: typeof AniversariantesRoute
+  AprovacoesRoute: typeof AprovacoesRoute
   GaleriaRoute: typeof GaleriaRoute
   SobreRoute: typeof SobreRoute
 }
@@ -127,6 +151,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AniversariantesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/aprovacoes': {
+      id: '/aprovacoes'
+      path: '/aprovacoes'
+      fullPath: '/aprovacoes'
+      preLoaderRoute: typeof AprovacoesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/galeria': {
       id: '/galeria'
       path: '/galeria'
@@ -149,6 +180,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   AgendaRoute: AgendaRoute,
   AniversariantesRoute: AniversariantesRoute,
+  AprovacoesRoute: AprovacoesRoute,
   GaleriaRoute: GaleriaRoute,
   SobreRoute: SobreRoute,
 }
