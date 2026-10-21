@@ -1,0 +1,3 @@
+revoke execute on function public.meu_papel(), public.is_master(), public.is_editor(), public.definir_pin(text), public.tem_pin(), public.registrar_acesso(), public.decidir_solicitacao(uuid, boolean) from public, anon;
+grant execute on function public.meu_papel(), public.is_master(), public.is_editor(), public.definir_pin(text), public.tem_pin(), public.registrar_acesso(), public.decidir_solicitacao(uuid, boolean) to authenticated;
+revoke execute on function public.proteger_profile(), public.handle_new_profile(), public.set_criado_por() from public, anon, authenticated;
