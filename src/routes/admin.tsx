@@ -88,7 +88,7 @@ function AuthForm() {
     <form onSubmit={submit} className="surface-card mx-auto grid max-w-sm gap-4 p-6">
       <h1 className="font-display text-2xl">{mode === "in" ? "Entrar" : mode === "up" ? "Criar conta" : "Esqueci minha senha"}</h1>
       <Field label="E-mail"><Input name="email" type="email" required /></Field>
-      {mode === "pin" && <Field label="PIN de segurança (6 dígitos)"><Input name="pin" inputMode="numeric" pattern="\\d{6}" maxLength={6} required /></Field>}
+      {mode === "pin" && <Field label="PIN de segurança (6 dígitos)"><Input name="pin" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required /></Field>}
       <Field label={mode === "pin" ? "Nova senha" : "Senha"}><Input name="password" type="password" minLength={6} required /></Field>
       <Button disabled={busy}>{mode === "in" ? "Entrar" : mode === "up" ? "Cadastrar" : "Redefinir senha"}</Button>
       <button type="button" className="text-sm text-muted-foreground underline" onClick={() => setMode(mode === "in" ? "up" : "in")}>
@@ -118,7 +118,7 @@ function PinCard() {
     <form onSubmit={submit} className="surface-card mx-auto mt-6 flex max-w-md items-end gap-3 p-4">
       <div className="grid flex-1 gap-1.5">
         <Label>PIN de recuperação de senha</Label>
-        <Input name="pin" inputMode="numeric" pattern="\\d{6}" maxLength={6} placeholder="6 dígitos" required />
+        <Input name="pin" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="6 dígitos" required />
       </div>
       <Button disabled={busy} variant="outline">Salvar PIN</Button>
     </form>
