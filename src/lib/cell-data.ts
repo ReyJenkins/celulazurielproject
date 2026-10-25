@@ -12,6 +12,7 @@ export type PublicMember = {
 };
 
 export type AdminMember = PublicMember & {
+  user_id: string | null;
   phone: string | null;
   address: string | null;
   show_on_map: boolean;
@@ -98,7 +99,7 @@ export const adminMembersQuery = {
     const { data, error } = await supabase
       .from("members")
       .select(
-        "id, full_name, role_title, photo_url, bio, birth_date, latitude, longitude, phone, address, show_on_map",
+        "id, full_name, role_title, photo_url, bio, birth_date, latitude, longitude, phone, address, show_on_map, user_id",
       )
       .order("full_name");
     if (error) throw error;

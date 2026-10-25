@@ -13,6 +13,8 @@ export const Route = createFileRoute("/sobre")({
           "Nossa história, como funcionam as células na Igreja Videira, missão, visão e valores.",
       },
       { property: "og:title", content: "Quem somos — Célula Zuriel" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       {
         property: "og:description",
         content: "História, funcionamento das células, missão, visão e valores.",

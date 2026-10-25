@@ -1,0 +1,10 @@
+import { describe, expect, test } from "bun:test";
+import { memberPermissions, requestMemberSchema, editMemberSchema, showPinCreation } from "./member-rules";
+
+describe("Leader area rules", () => {
+  test("Master and Admin can edit directly", () => { expect(memberPermissions("Master", true).edit).toBe(true); expect(memberPermissions("Admin", true).edit).toBe(true); expect(memberPermissions("Admin", false).edit).toBe(false); });
+  test("Comum requests but cannot directly edit", () => { expect(memberPermissions("Comum", true)).toEqual({ edit: false, request: true, approvals: false }); expect(requestMemberSchema.safeParse({ id: "00000000-0000-4000-8000-000000000001", field: "phone", value: "11912345678" }).success).toBe(true); expect(requestMemberSchema.safeParse({ id: "00000000-0000-4000-8000-000000000001", field: "user_id", value: "other" }).success).toBe(false); });
+  test("PIN creation is hidden once set and until checked", () => { expect(showPinCreation(true)).toBe(false); expect(showPinCreation(undefined)).toBe(false); expect(showPinCreation(false)).toBe(true); });
+  test("Only approved Master sees approvals", () => { expect(memberPermissions("Master", true).approvals).toBe(true); expect(memberPermissions("Admin", true).approvals).toBe(false); expect(memberPermissions("Master", false).approvals).toBe(false); });
+  test("Member patch cannot smuggle ownership fields", () => { const patch = { full_name: "Reinaldo", role_title: "Membro", birth_date: null, phone: null, address: null, bio: null, photo_url: null, latitude: null, longitude: null, show_on_map: true }; expect(editMemberSchema.safeParse({ id: "00000000-0000-4000-8000-000000000001", patch }).success).toBe(true); expect(editMemberSchema.safeParse({ id: "00000000-0000-4000-8000-000000000001", patch: { ...patch, user_id: "other" } }).success).toBe(false); });
+});
