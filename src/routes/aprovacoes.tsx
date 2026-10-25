@@ -148,17 +148,20 @@ function AprovacoesPage() {
           <>
             <p className="eyebrow">Master</p>
             <h1 className="mt-1 font-display text-3xl">Central de Aprovações</h1>
-            <Tabs defaultValue="usuarios" className="mt-8">
-              <TabsList>
-                <TabsTrigger value="usuarios">Usuários</TabsTrigger>
-                <TabsTrigger value="solicitacoes">Solicitações de Alteração/Exclusão</TabsTrigger>
-              </TabsList>
-              <TabsContent value="usuarios" className="mt-6"><UsuariosTab meuId={user.id} /></TabsContent>
-              <TabsContent value="solicitacoes" className="mt-6"><SolicitacoesTab /></TabsContent>
-            </Tabs>
+            <ApprovalsPanel userId={user.id} />
           </>
         )}
       </section>
     </SiteLayout>
   );
+}
+
+export function ApprovalsPanel({ userId }: { userId: string }) {
+  const { user, isMaster } = useLeader();
+  if (!isMaster || user?.id !== userId) return null;
+  return <Tabs defaultValue="usuarios" className="mt-4">
+    <TabsList className="h-auto flex-wrap"><TabsTrigger value="usuarios">Usuários</TabsTrigger><TabsTrigger value="solicitacoes">Solicitações de Alteração/Exclusão</TabsTrigger></TabsList>
+    <TabsContent value="usuarios" className="mt-6"><UsuariosTab meuId={userId} /></TabsContent>
+    <TabsContent value="solicitacoes" className="mt-6"><SolicitacoesTab /></TabsContent>
+  </Tabs>;
 }
