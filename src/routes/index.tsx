@@ -23,6 +23,8 @@ export const Route = createFileRoute("/")({
           "Conheça a célula da Igreja Videira: onde nos reunimos, quem faz parte e o que vem pela frente.",
       },
       { property: "og:title", content: "Célula Zuriel — nossa casa, nossa família" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       {
         property: "og:description",
         content: "Mapa da célula, diretório de membros e próximos encontros.",

@@ -205,10 +205,10 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
         {isError && <li><p className="text-sm text-destructive">Não foi possível carregar os membros.</p><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></li>}
         {data?.length === 0 && <li className="text-sm text-muted-foreground">{common ? "Nenhum cadastro de membro vinculado à sua conta. Aguarde o vínculo pelo Master." : "Nenhum membro cadastrado."}</li>}
         {(data ?? []).map((m) => (
-          <li key={m.id} className="surface-card flex items-center justify-between gap-3 p-3">
+          <li key={m.id} className={common ? "surface-card grid gap-3 p-3" : "surface-card flex items-center justify-between gap-3 p-3"}>
             <div className="min-w-0">
               <p className="truncate font-medium">{m.full_name}</p>
-              <p className="truncate text-xs text-muted-foreground">{m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}</p>
+              <p className={common ? "break-words text-sm text-muted-foreground" : "truncate text-xs text-muted-foreground"}>{m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}</p>
             </div>
             {common ? <Button variant="outline" onClick={() => setRequesting(m)}>Solicitar Alteração</Button> : <div className="flex shrink-0 gap-1">
               <Button size="icon" variant="ghost" aria-label={`Editar ${m.full_name}`} title="Editar membro" onClick={() => setEditing(m)}><Pencil className="size-4" /></Button>

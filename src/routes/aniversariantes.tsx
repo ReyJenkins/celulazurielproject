@@ -12,6 +12,8 @@ export const Route = createFileRoute("/aniversariantes")({
       { title: "Aniversariantes do mês — Célula Zuriel" },
       { name: "description", content: "Celebre com a gente os aniversariantes do mês da Célula Zuriel." },
       { property: "og:title", content: "Aniversariantes do mês — Célula Zuriel" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:description", content: "Quem faz aniversário este mês na nossa célula." },
     ],
   }),

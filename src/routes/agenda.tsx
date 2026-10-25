@@ -11,6 +11,8 @@ export const Route = createFileRoute("/agenda")({
       { title: "Agenda — Célula Zuriel" },
       { name: "description", content: "Próximas reuniões, temas e eventos da Célula Zuriel." },
       { property: "og:title", content: "Agenda — Célula Zuriel" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:description", content: "Confira os próximos encontros da célula." },
     ],
   }),

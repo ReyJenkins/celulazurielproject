@@ -14,6 +14,8 @@ export const Route = createFileRoute("/galeria")({
       { title: "Galeria — Célula Zuriel" },
       { name: "description", content: "Fotos dos encontros, ações e celebrações da Célula Zuriel." },
       { property: "og:title", content: "Galeria — Célula Zuriel" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { property: "og:description", content: "Momentos da nossa célula em fotos." },
     ],
   }),
