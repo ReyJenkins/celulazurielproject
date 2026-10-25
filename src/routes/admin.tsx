@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,11 @@ import { useLeader } from "@/lib/use-leader";
 import { excluirOuSolicitar, type TabelaAlvo } from "@/lib/solicitacoes";
 import { resetPasswordWithPin } from "@/lib/pin-reset.functions";
 import { useServerFn } from "@tanstack/react-start";
-import { adminMembersQuery, eventsQuery, formatDateTimePt, galleryQuery } from "@/lib/cell-data";
+import { eventsQuery, formatDateTimePt, galleryQuery, type AdminMember } from "@/lib/cell-data";
+import { EditMemberDialog, RequestMemberDialog } from "@/components/MemberDialogs";
+import { ApprovalsPanel } from "@/routes/aprovacoes";
+import { getPinState, listAreaMembers } from "@/lib/members.functions";
+import { memberPermissions, showPinCreation } from "@/lib/member-rules";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -23,6 +27,8 @@ export const Route = createFileRoute("/admin")({
       { name: "description", content: "Área restrita para o líder gerenciar membros, eventos e fotos." },
       { property: "og:title", content: "Área do líder — Célula Zuriel" },
       { property: "og:description", content: "Gestão da célula." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -101,37 +107,44 @@ function AuthForm() {
   );
 }
 
-function PinCard() {
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
+function PinCard({ userId }: { userId: string }) {
+  const qc = useQueryClient();
+  const getState = useServerFn(getPinState);
+  const { data: hasPin, isError, refetch } = useQuery({ queryKey: ["pin-state", userId], queryFn: () => getState() });
+  const mutation = useMutation({ mutationFn: async (pin: string) => {
+    const { error } = await supabase.rpc("definir_pin", { _pin: pin });
+    if (error) throw error;
+  }, onSuccess: () => { qc.setQueryData(["pin-state", userId], true); toast.success("PIN salvo"); }, onError: (e) => toast.error(e.message) });
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
     const pin = String(new FormData(form).get("pin"));
-    setBusy(true);
-    const { error } = await supabase.rpc("definir_pin" as never, { _pin: pin } as never);
-    setBusy(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success("PIN salvo");
-    form.reset();
+    mutation.mutate(pin);
   };
+  if (isError) return <div className="mt-6 text-center"><p className="text-sm text-destructive">Não foi possível verificar o PIN.</p><Button variant="ghost" onClick={() => void refetch()}>Tentar novamente</Button></div>;
+  if (!showPinCreation(hasPin)) return null;
   return (
     <form onSubmit={submit} className="surface-card mx-auto mt-6 flex max-w-md items-end gap-3 p-4">
       <div className="grid flex-1 gap-1.5">
         <Label>PIN de recuperação de senha</Label>
         <Input name="pin" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="6 dígitos" required />
       </div>
-      <Button disabled={busy} variant="outline">Salvar PIN</Button>
+      <Button disabled={mutation.isPending} variant="outline">Salvar PIN</Button>
     </form>
   );
 }
 
-function MembersTab({ isMaster }: { isMaster: boolean }) {
+function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; userId: string; common?: boolean }) {
   const qc = useQueryClient();
-  const { data } = useQuery(adminMembersQuery);
+  const list = useServerFn(listAreaMembers);
+  const { data, isPending, isError, refetch } = useQuery({ queryKey: ["members-area", userId], queryFn: () => list() });
+  const [editing, setEditing] = useState<AdminMember | null>(null);
+  const [requesting, setRequesting] = useState<AdminMember | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["members-admin"] });
     void qc.invalidateQueries({ queryKey: ["members-public"] });
+    void qc.invalidateQueries({ queryKey: ["members-area"] });
   };
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -141,8 +154,10 @@ function MembersTab({ isMaster }: { isMaster: boolean }) {
     try {
       const file = fd.get("photo") as File;
       const photo_url = file && file.size > 0 ? await uploadFile(file) : null;
+      const full_name = text(fd, "full_name");
+      if (!full_name) throw new Error("Informe o nome completo");
       const { error } = await supabase.from("members").insert({
-        full_name: text(fd, "full_name")!,
+        full_name,
         role_title: text(fd, "role_title") ?? "Membro",
         birth_date: text(fd, "birth_date"),
         phone: text(fd, "phone"),
@@ -167,8 +182,8 @@ function MembersTab({ isMaster }: { isMaster: boolean }) {
     if (await excluirOuSolicitar("members" satisfies TabelaAlvo, id, isMaster)) refresh();
   };
   return (
-    <div className="grid gap-8 lg:grid-cols-2">
-      <form onSubmit={submit} className="surface-card grid gap-3 p-5">
+    <div className={common ? "grid gap-8" : "grid gap-8 lg:grid-cols-2"}>
+      {!common && <form onSubmit={submit} className="surface-card grid gap-3 p-5">
         <h2 className="font-display text-xl">Novo membro</h2>
         <Field label="Nome completo"><Input name="full_name" required /></Field>
         <div className="grid grid-cols-2 gap-3">
@@ -184,18 +199,27 @@ function MembersTab({ isMaster }: { isMaster: boolean }) {
         <Field label="Bio"><Textarea name="bio" rows={2} /></Field>
         <Field label="Foto"><Input name="photo" type="file" accept="image/*" /></Field>
         <Button disabled={busy}>{busy ? "Salvando..." : "Salvar"}</Button>
-      </form>
+      </form>}
       <ul className="grid content-start gap-2">
+        {isPending && <li className="text-sm text-muted-foreground">Carregando membros...</li>}
+        {isError && <li><p className="text-sm text-destructive">Não foi possível carregar os membros.</p><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></li>}
+        {data?.length === 0 && <li className="text-sm text-muted-foreground">{common ? "Nenhum cadastro de membro vinculado à sua conta. Aguarde o vínculo pelo Master." : "Nenhum membro cadastrado."}</li>}
         {(data ?? []).map((m) => (
           <li key={m.id} className="surface-card flex items-center justify-between gap-3 p-3">
             <div className="min-w-0">
               <p className="truncate font-medium">{m.full_name}</p>
               <p className="truncate text-xs text-muted-foreground">{m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}</p>
             </div>
-            <Button size="icon" variant="ghost" aria-label="Remover" onClick={() => remove(m.id)}><Trash2 className="size-4" /></Button>
+            {common ? <Button variant="outline" onClick={() => setRequesting(m)}>Solicitar Alteração</Button> : <div className="flex shrink-0 gap-1">
+              <Button size="icon" variant="ghost" aria-label={`Editar ${m.full_name}`} title="Editar membro" onClick={() => setEditing(m)}><Pencil className="size-4" /></Button>
+              <Button size="icon" variant="ghost" aria-label="Remover" title="Excluir membro" onClick={() => remove(m.id)}><Trash2 className="size-4" /></Button>
+            </div>}
+            {common && <dl className="col-span-full grid gap-2 text-sm">{[["Nascimento", m.birth_date], ["Bio", m.bio], ["Latitude", m.latitude], ["Longitude", m.longitude], ["Mostrar no mapa", m.show_on_map ? "Sim" : "Não"]].map(([label, value]) => <div key={String(label)}><dt className="text-muted-foreground">{label}</dt><dd className="break-words">{value ?? "—"}</dd></div>)}</dl>}
           </li>
         ))}
       </ul>
+      {editing && <EditMemberDialog member={editing} isMaster={isMaster} userId={userId} onClose={() => setEditing(null)} />}
+      {requesting && <RequestMemberDialog member={requesting} onClose={() => setRequesting(null)} />}
     </div>
   );
 }
@@ -209,7 +233,7 @@ function EventsTab({ isMaster }: { isMaster: boolean }) {
     const form = e.currentTarget;
     const fd = new FormData(form);
     const { error } = await supabase.from("events").insert({
-      title: text(fd, "title")!,
+      title: text(fd, "title") ?? "Evento",
       topic: text(fd, "topic"),
       category: text(fd, "category") ?? "Reunião de célula",
       address: text(fd, "address"),
@@ -314,6 +338,7 @@ function PhotosTab({ isMaster }: { isMaster: boolean }) {
 
 function AdminPage() {
   const { user, profile, isLeader, isMaster, loading } = useLeader();
+  const permissions = memberPermissions(profile?.papel ?? null, profile?.status_acesso === "Aprovado");
   return (
     <SiteLayout>
       <section className="mx-auto w-full max-w-6xl px-5 py-14">
@@ -328,15 +353,16 @@ function AdminPage() {
               <p className="mt-2 text-sm text-muted-foreground">Seu cadastro precisa ser aprovado pelo Master antes de usar o sistema.</p>
               <Button className="mt-4" variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
             </div>
-            <PinCard />
+            <PinCard userId={user.id} />
           </>
         ) : !isLeader ? (
           <>
             <div className="surface-card mx-auto max-w-md p-6 text-center">
-              <p>Sua conta (Comum) não tem acesso à gestão.</p>
+              <h1 className="font-display text-2xl">Meus dados</h1>
               <Button className="mt-4" variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
             </div>
-            <PinCard />
+            {permissions.request && <div className="mt-6"><MembersTab key={user.id} isMaster={false} userId={user.id} common /></div>}
+            <PinCard userId={user.id} />
           </>
         ) : (
           <>
@@ -348,16 +374,18 @@ function AdminPage() {
               <Button variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
             </div>
             <Tabs defaultValue="membros" className="mt-8">
-              <TabsList>
+              <TabsList className="h-auto flex-wrap">
                 <TabsTrigger value="membros">Membros</TabsTrigger>
                 <TabsTrigger value="eventos">Eventos</TabsTrigger>
                 <TabsTrigger value="fotos">Fotos</TabsTrigger>
+                {permissions.approvals && <TabsTrigger value="aprovacoes">Aprovações</TabsTrigger>}
               </TabsList>
-              <TabsContent value="membros" className="mt-6"><MembersTab isMaster={isMaster} /></TabsContent>
+              <TabsContent value="membros" className="mt-6"><MembersTab key={user.id} isMaster={isMaster} userId={user.id} /></TabsContent>
               <TabsContent value="eventos" className="mt-6"><EventsTab isMaster={isMaster} /></TabsContent>
               <TabsContent value="fotos" className="mt-6"><PhotosTab isMaster={isMaster} /></TabsContent>
+              {permissions.approvals && <TabsContent value="aprovacoes" className="mt-6"><ApprovalsPanel userId={user.id} /></TabsContent>}
             </Tabs>
-            <PinCard />
+            <PinCard userId={user.id} />
           </>
         )}
       </section>
