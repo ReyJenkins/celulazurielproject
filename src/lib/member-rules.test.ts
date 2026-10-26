@@ -1,6 +1,8 @@
-/// <reference types="bun" />
-import { describe, expect, test } from "bun:test";
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
 import { memberPermissions, requestMemberSchema, editMemberSchema, showPinCreation } from "./member-rules";
+
+const expect = (value: unknown) => ({ toBe: (expected: unknown) => assert.equal(value, expected), toEqual: (expected: unknown) => assert.deepEqual(value, expected) });
 
 describe("Leader area rules", () => {
   test("Master and Admin can edit directly", () => { expect(memberPermissions("Master", true).edit).toBe(true); expect(memberPermissions("Admin", true).edit).toBe(true); expect(memberPermissions("Admin", false).edit).toBe(false); });
