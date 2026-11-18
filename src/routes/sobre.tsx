@@ -1,5 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Compass, Eye, HeartHandshake, Sprout } from "lucide-react";
+import {
+  Compass,
+  Eye,
+  Flame,
+  HeartHandshake,
+  Sparkles,
+  Sprout,
+  Users,
+} from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import celulaFoto from "@/assets/celula-1.jpg";
 
@@ -23,6 +31,41 @@ export const Route = createFileRoute("/sobre")({
   }),
   component: Sobre,
 });
+
+const HISTORIA_MARCOS = [
+  {
+    periodo: "2023",
+    badge: "Fundação",
+    title: "2023 – O Começo",
+    description:
+      "Como parte da visão da Igreja Videira Interlagos, a Célula Zuriel nasce de forma simples, com apenas 4 pessoas: os líderes Dani e Marcos, sua filha Giovana e a Roberta, nossa primeira membro.",
+    icon: Sparkles,
+  },
+  {
+    periodo: "Crescimento",
+    badge: "Estruturação",
+    title: "A Construção",
+    description:
+      "Com o tempo, Deus acrescentou novos irmãos que somaram seus dons e ajudaram a estruturar a célula no louvor (músicos e vozes), na projeção e no ministério infantil (tias kids).",
+    icon: Users,
+  },
+  {
+    periodo: "1 Ano Depois",
+    badge: "Fruto & Expansão",
+    title: "1 Ano Depois – A Primeira Multiplicação",
+    description:
+      "O crescimento genuíno gerou frutos e deu origem à Célula Yeshua, dividindo os membros com alegria para alcançar ainda mais vidas na nossa região.",
+    icon: Sprout,
+  },
+  {
+    periodo: "Presente & Futuro",
+    badge: "Novo Tempo",
+    title: "Hoje e o Futuro",
+    description:
+      "A Célula Zuriel segue firme, crescendo em comunhão e propósito na Videira Interlagos, já com a expectativa de celebrar uma nova multiplicação muito em breve.",
+    icon: Flame,
+  },
+];
 
 const VALORES = [
   {
@@ -63,7 +106,7 @@ function Sobre() {
           Uma célula da Igreja Videira que nasceu de uma sala de estar
         </h1>
         <p className="mt-5 max-w-2xl text-muted-foreground">
-          Começamos em 2020 com quatro pessoas, e um caderno de pedidos de oração. Desde
+          Começamos em 2023 com quatro pessoas, e um caderno de pedidos de oração. Desde
           então, nossa célula virou uma família: gente que se ajuda nas mudanças, que ora nas
           madrugadas difíceis e que comemora cada vitória junto.
         </p>
@@ -100,15 +143,65 @@ function Sobre() {
         </div>
       </section>
 
+      {/* Seção Nossa História — Linha do Tempo */}
       <section className="mx-auto w-full max-w-6xl px-5 py-14">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {VALORES.map((item) => (
-            <div key={item.title} className="surface-card p-6">
-              <item.icon className="size-6 text-primary" />
-              <h3 className="mt-4 text-xl">{item.title}</h3>
-              <p className="mt-2 text-sm text-muted-foreground whitespace-pre-line">{item.text}</p>
+        <div className="max-w-2xl">
+          <p className="eyebrow">Nossa História</p>
+          <h2 className="mt-2 text-3xl sm:text-4xl">
+            Uma trajetória de fé, vidas e multiplicação
+          </h2>
+          <p className="mt-4 text-base text-muted-foreground">
+            Conheça os passos que Deus guiou desde o nascimento da Célula Zuriel como parte da
+            visão da Igreja Videira Interlagos até a expectativa de um novo tempo.
+          </p>
+        </div>
+
+        <div className="relative mt-12 ml-4 border-l-2 border-primary/25 pl-6 space-y-8 sm:ml-8 sm:pl-10 sm:space-y-10">
+          {HISTORIA_MARCOS.map((marco) => (
+            <div key={marco.title} className="relative group">
+              {/* Ícone indicador no trilho da timeline */}
+              <div className="absolute left-0 top-2 -translate-x-1/2 flex size-8 sm:size-10 items-center justify-center rounded-full gradient-vine text-primary-foreground shadow-md ring-4 ring-background transition-transform duration-200 group-hover:scale-110">
+                <marco.icon className="size-4 sm:size-5" />
+              </div>
+
+              {/* Card do marco */}
+              <div className="surface-card p-6 sm:p-7 transition-all duration-200 hover:border-primary/40 hover:shadow-md">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                    {marco.periodo}
+                  </span>
+                  <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                    {marco.badge}
+                  </span>
+                </div>
+                <h3 className="mt-3 text-xl font-display font-semibold text-foreground sm:text-2xl">
+                  {marco.title}
+                </h3>
+                <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground sm:text-base">
+                  {marco.description}
+                </p>
+              </div>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Cards de Fundamentos: Missão, Visão, Valores e Como funciona */}
+      <section className="border-t border-border/70 bg-secondary/20">
+        <div className="mx-auto w-full max-w-6xl px-5 py-14">
+          <div className="mb-8">
+            <p className="eyebrow">Fundamentos</p>
+            <h2 className="mt-2 text-3xl font-display">Missão, visão e valores</h2>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {VALORES.map((item) => (
+              <div key={item.title} className="surface-card p-6">
+                <item.icon className="size-6 text-primary" />
+                <h3 className="mt-4 text-xl">{item.title}</h3>
+                <p className="mt-2 text-sm text-muted-foreground whitespace-pre-line">{item.text}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
     </SiteLayout>
