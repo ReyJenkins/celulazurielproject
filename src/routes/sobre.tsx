@@ -100,48 +100,17 @@ Autoridade e ordem: Respeitar a ordenação estabelecida por Deus na família e 
 function Sobre() {
   return (
     <SiteLayout>
-      <section className="mx-auto w-full max-w-6xl px-5 py-14">
-        <p className="eyebrow">Quem somos</p>
-        <h1 className="mt-2 max-w-3xl text-4xl">
-          Uma célula da Igreja Videira que nasceu de uma sala de estar
-        </h1>
-        <p className="mt-5 max-w-2xl text-muted-foreground">
-          Começamos em 2023 com quatro pessoas, e um caderno de pedidos de oração. Desde
-          então, nossa célula virou uma família: gente que se ajuda nas mudanças, que ora nas
-          madrugadas difíceis e que comemora cada vitória junto.
-        </p>
-
-        <div className="surface-card mt-10 overflow-hidden">
+      <div className="mx-auto w-full max-w-6xl px-5 pt-8 sm:pt-12">
+        <div className="surface-card overflow-hidden">
           <img
             src={celulaFoto}
             alt="Célula reunida na sala de casa"
             width={1200}
             height={800}
-            loading="lazy"
-            className="h-72 w-full object-cover sm:h-96"
+            className="h-72 w-full object-cover sm:h-96 md:h-[420px]"
           />
         </div>
-      </section>
-
-      <section className="border-y border-border/70 bg-secondary/40">
-        <div className="mx-auto w-full max-w-6xl px-5 py-14">
-          <p className="eyebrow">Células na Videira</p>
-          <h2 className="mt-2 text-3xl">Pequenos grupos, cuidado grande</h2>
-          <div className="mt-6 grid gap-6 text-muted-foreground md:grid-cols-2">
-            <p>
-              Na Igreja Videira, a célula é a base da vida em comunidade. Cada grupo tem líderes,
-              e/ou anfitriãos que abrem a casa e um timóteo em formação para liderar a próxima célula.
-              Quando o grupo cresce, ele se multiplica — e a rede continua se expandindo.
-            </p>
-            <p>
-              Os encontros duram cerca de duas horas: louvor, uma palavra prática ligada ao que
-              a igreja está pregando no culto, oração pelos pedidos da semana e um tempo de
-              confraternização. Não é preciso ser membro da igreja nem saber nada da Bíblia para
-              participar.
-            </p>
-          </div>
-        </div>
-      </section>
+      </div>
 
       {/* Seção Nossa História — Linha do Tempo */}
       <section className="mx-auto w-full max-w-6xl px-5 py-14">
