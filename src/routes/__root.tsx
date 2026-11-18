@@ -138,6 +138,22 @@ function RootComponent() {
     return () => data.subscription.unsubscribe();
   }, [queryClient, router]);
 
+  useEffect(() => {
+    const removeLovableBadge = () => {
+      const badge =
+        document.getElementById("lovable-badge") ||
+        document.querySelector("[id*='lovable-badge'], aside[id*='lovable']");
+      if (badge) {
+        badge.remove();
+      }
+    };
+
+    removeLovableBadge();
+    const observer = new MutationObserver(removeLovableBadge);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={120}>

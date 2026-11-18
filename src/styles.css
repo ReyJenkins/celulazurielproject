@@ -183,3 +183,14 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-soft);
 }
+
+/* Ocultar badge flutuante "Edit with Lovable" */
+#lovable-badge,
+[id*="lovable-badge"],
+aside[id*="lovable"],
+div[id*="lovable-badge"] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
