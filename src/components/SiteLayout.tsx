@@ -41,6 +41,14 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 {item.label}
               </Link>
             ))}
+            <a
+              href="https://kingstudio-gamma.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              Projetor
+            </a>
             <Button asChild size="sm" className="ml-2">
               <Link to="/admin">Área do líder</Link>
             </Button>
@@ -69,6 +77,15 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 {item.label}
               </Link>
             ))}
+            <a
+              href="https://kingstudio-gamma.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setOpen(false)}
+              className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              Projetor
+            </a>
             <Link
               to="/admin"
               onClick={() => setOpen(false)}
