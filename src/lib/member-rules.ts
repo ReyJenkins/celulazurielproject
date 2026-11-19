@@ -12,12 +12,11 @@ export const memberPatchSchema = z.object({
   longitude: z.number().min(-180).max(180).nullable(), show_on_map: z.boolean(),
 }).strict();
 export const editMemberSchema = z.object({ id: z.string().uuid(), patch: memberPatchSchema, user_id: z.string().uuid().nullable().optional() }).strict();
-export const requestMemberSchema = z.object({
-  id: z.string().uuid(), field: z.enum(["full_name", "phone", "address", "bio", "birth_date"]), value: z.string().trim().max(4000),
-}).strict().superRefine((data, ctx) => {
-  if (data.field === "full_name" && !data.value) ctx.addIssue({ code: "custom", message: "Informe o nome" });
-  if (data.field === "birth_date" && data.value && !date.safeParse(data.value).success) ctx.addIssue({ code: "custom", message: "Data inválida" });
-});
+export const personalSchema = memberPatchSchema.pick({ full_name: true, phone: true, address: true, bio: true, birth_date: true });
+export const requestMemberSchema = z.object({ id: z.string().uuid(), patch: personalSchema.partial().strict().refine((p) => Object.keys(p).length > 0, "Nenhum campo alterado") }).strict();
+export function changedPersonalFields(original: Record<string, unknown>, next: Record<string, unknown>) {
+  return Object.fromEntries(Object.keys(requestFields).filter((key) => (original[key] ?? null) !== (next[key] ?? null)).map((key) => [key, next[key] ?? null]));
+}
 export function memberPermissions(role: string | null, approved: boolean) {
   return { edit: approved && (role === "Master" || role === "Admin"), request: approved && role === "Comum", approvals: approved && role === "Master" };
 }

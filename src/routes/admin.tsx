@@ -19,6 +19,10 @@ import { EditMemberDialog, RequestMemberDialog } from "@/components/MemberDialog
 import { ApprovalsPanel } from "@/routes/aprovacoes";
 import { getPinState, listAreaMembers } from "@/lib/members.functions";
 import { memberPermissions, showPinCreation } from "@/lib/member-rules";
+import { ConfirmAction } from "@/components/ConfirmAction";
+import { EventEditDialog, PhotoEditDialog, MyRequests } from "@/components/ManagementDialogs";
+import { StoragePhoto } from "@/components/StoragePhoto";
+import type { CellEvent, GalleryPhoto } from "@/lib/cell-data";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -140,6 +144,7 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
   const { data, isPending, isError, refetch } = useQuery({ queryKey: ["members-area", userId], queryFn: () => list() });
   const [editing, setEditing] = useState<AdminMember | null>(null);
   const [requesting, setRequesting] = useState<AdminMember | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["members-admin"] });
@@ -178,7 +183,6 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
     }
   };
   const remove = async (id: string) => {
-    if (!confirm(isMaster ? "Remover este membro?" : "Enviar pedido de exclusão para o Master?")) return;
     if (await excluirOuSolicitar("members" satisfies TabelaAlvo, id, isMaster)) refresh();
   };
   return (
@@ -212,7 +216,7 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
             </div>
             {common ? <Button variant="outline" onClick={() => setRequesting(m)}>Solicitar Alteração</Button> : <div className="flex shrink-0 gap-1">
               <Button size="icon" variant="ghost" aria-label={`Editar ${m.full_name}`} title="Editar membro" onClick={() => setEditing(m)}><Pencil className="size-4" /></Button>
-              <Button size="icon" variant="ghost" aria-label="Remover" title="Excluir membro" onClick={() => remove(m.id)}><Trash2 className="size-4" /></Button>
+              <Button size="icon" variant="ghost" aria-label="Remover" title="Excluir membro" onClick={() => setRemoving(m.id)}><Trash2 className="size-4" /></Button>
             </div>}
             {common && <dl className="col-span-full grid gap-2 text-sm">{[["Nascimento", m.birth_date], ["Bio", m.bio], ["Latitude", m.latitude], ["Longitude", m.longitude], ["Mostrar no mapa", m.show_on_map ? "Sim" : "Não"]].map(([label, value]) => <div key={String(label)}><dt className="text-muted-foreground">{label}</dt><dd className="break-words">{value ?? "—"}</dd></div>)}</dl>}
           </li>
@@ -220,12 +224,15 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
       </ul>
       {editing && <EditMemberDialog member={editing} isMaster={isMaster} userId={userId} onClose={() => setEditing(null)} />}
       {requesting && <RequestMemberDialog member={requesting} onClose={() => setRequesting(null)} />}
+      <ConfirmAction open={removing !== null} onClose={() => setRemoving(null)} title={isMaster ? "Excluir membro?" : "Solicitar exclusão?"} description={isMaster ? "O membro será excluído. Esta ação não pode ser desfeita." : "O Master analisará o pedido antes de excluir este membro."} actionLabel={isMaster ? "Excluir" : "Enviar pedido"} onConfirm={async () => { if (removing) await remove(removing); }} />
     </div>
   );
 }
 
 function EventsTab({ isMaster }: { isMaster: boolean }) {
   const qc = useQueryClient();
+  const [editing, setEditing] = useState<CellEvent | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const { data } = useQuery(eventsQuery);
   const refresh = () => void qc.invalidateQueries({ queryKey: ["events"] });
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -246,7 +253,6 @@ function EventsTab({ isMaster }: { isMaster: boolean }) {
     refresh();
   };
   const remove = async (id: string) => {
-    if (!confirm(isMaster ? "Remover este evento?" : "Enviar pedido de exclusão para o Master?")) return;
     if (await excluirOuSolicitar("events" satisfies TabelaAlvo, id, isMaster)) refresh();
   };
   return (
@@ -270,16 +276,20 @@ function EventsTab({ isMaster }: { isMaster: boolean }) {
               <p className="truncate font-medium">{ev.title}</p>
               <p className="text-xs text-muted-foreground">{formatDateTimePt(ev.starts_at)}</p>
             </div>
-            <Button size="icon" variant="ghost" aria-label="Remover" onClick={() => remove(ev.id)}><Trash2 className="size-4" /></Button>
+            <div className="flex shrink-0 gap-1"><Button size="icon" variant="ghost" aria-label={`Editar ${ev.title}`} title="Editar evento" onClick={() => setEditing(ev)}><Pencil className="size-4" /></Button><Button size="icon" variant="ghost" aria-label="Remover" title="Excluir evento" onClick={() => setRemoving(ev.id)}><Trash2 className="size-4" /></Button></div>
           </li>
         ))}
       </ul>
+      {editing && <EventEditDialog event={editing} onClose={() => setEditing(null)} />}
+      <ConfirmAction open={removing !== null} onClose={() => setRemoving(null)} title={isMaster ? "Excluir registro?" : "Solicitar exclusão?"} description={isMaster ? "Esta exclusão não pode ser desfeita." : "O Master analisará o pedido antes de excluir o registro."} actionLabel={isMaster ? "Excluir" : "Enviar pedido"} onConfirm={async () => { if (removing) await remove(removing); }} />
     </div>
   );
 }
 
 function PhotosTab({ isMaster }: { isMaster: boolean }) {
   const qc = useQueryClient();
+  const [editing, setEditing] = useState<GalleryPhoto | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const { data } = useQuery(galleryQuery);
   const [busy, setBusy] = useState(false);
   const refresh = () => void qc.invalidateQueries({ queryKey: ["gallery"] });
@@ -308,7 +318,6 @@ function PhotosTab({ isMaster }: { isMaster: boolean }) {
     }
   };
   const remove = async (id: string) => {
-    if (!confirm(isMaster ? "Remover esta foto?" : "Enviar pedido de exclusão para o Master?")) return;
     if (await excluirOuSolicitar("gallery_photos" satisfies TabelaAlvo, id, isMaster)) refresh();
   };
   return (
@@ -327,11 +336,14 @@ function PhotosTab({ isMaster }: { isMaster: boolean }) {
       <ul className="grid content-start gap-2">
         {(data ?? []).map((p) => (
           <li key={p.id} className="surface-card flex items-center justify-between gap-3 p-3">
-            <p className="truncate font-medium">{p.title ?? "Sem título"} <span className="text-xs text-muted-foreground">· {p.category}</span></p>
-            <Button size="icon" variant="ghost" aria-label="Remover" onClick={() => remove(p.id)}><Trash2 className="size-4" /></Button>
+            <StoragePhoto value={p.image_url} alt={p.title ?? "Foto da célula"} className="size-14 shrink-0 rounded object-cover" />
+            <div className="min-w-0 flex-1"><p className="truncate font-medium">{p.title ?? "Sem título"}</p><p className="text-xs text-muted-foreground">{p.category}</p></div>
+            <div className="flex shrink-0 gap-1"><Button size="icon" variant="ghost" aria-label="Editar foto" title="Editar foto" onClick={() => setEditing(p)}><Pencil className="size-4" /></Button><Button size="icon" variant="ghost" aria-label="Remover" title="Excluir foto" onClick={() => setRemoving(p.id)}><Trash2 className="size-4" /></Button></div>
           </li>
         ))}
       </ul>
+      {editing && <PhotoEditDialog photo={editing} onClose={() => setEditing(null)} />}
+      <ConfirmAction open={removing !== null} onClose={() => setRemoving(null)} title={isMaster ? "Excluir registro?" : "Solicitar exclusão?"} description={isMaster ? "Esta exclusão não pode ser desfeita." : "O Master analisará o pedido antes de excluir o registro."} actionLabel={isMaster ? "Excluir" : "Enviar pedido"} onConfirm={async () => { if (removing) await remove(removing); }} />
     </div>
   );
 }
@@ -362,6 +374,7 @@ function AdminPage() {
               <Button className="mt-4" variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
             </div>
             {permissions.request && <div className="mt-6"><MembersTab key={user.id} isMaster={false} userId={user.id} common /></div>}
+            {permissions.request && <MyRequests userId={user.id} />}
             <PinCard userId={user.id} />
           </>
         ) : (

@@ -12,3 +12,5 @@
 - Member-area reads and edits use authenticated TanStack server functions with the caller's RLS client; ownership uses a Master-controlled account link, never creator attribution.
 - PIN visibility reads only the boolean tem_pin RPC, never the recovery hash; query keys for private member and PIN state include the account ID.
 - Shared member dialogs and the approvals panel are reusable UI modules; leader-area tabs own approvals navigation, while the existing approvals URL stays compatible.
+- Ownership transfers use a serialized authenticated database RPC with deferred exactly-one enforcement; direct role selectors never offer Master, preventing partial transfers.
+- Personal change requests use a strict partial-field payload and omit unchanged values; metadata edits use authenticated editor functions, and destructive actions use ConfirmAction.

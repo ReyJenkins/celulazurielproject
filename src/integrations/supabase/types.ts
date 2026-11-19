@@ -403,6 +403,10 @@ export type Database = {
       }
       registrar_acesso: { Args: never; Returns: undefined }
       tem_pin: { Args: never; Returns: boolean }
+      transferir_titularidade_master: {
+        Args: { novo_master_id: string }
+        Returns: undefined
+      }
       verificar_pin: { Args: { _email: string; _pin: string }; Returns: string }
     }
     Enums: {

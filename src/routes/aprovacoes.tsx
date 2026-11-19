@@ -1,5 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { ConfirmAction } from "@/components/ConfirmAction";
+import { transferMaster } from "@/lib/management.functions";
 import { toast } from "sonner";
 import { SiteLayout } from "@/components/SiteLayout";
 import { Button } from "@/components/ui/button";
@@ -34,6 +38,9 @@ const TABELAS: Record<string, string> = { members: "Membros", events: "Eventos",
 
 function UsuariosTab({ meuId }: { meuId: string }) {
   const qc = useQueryClient();
+  const [target, setTarget] = useState<Profile | null>(null);
+  const transfer = useServerFn(transferMaster);
+  const mutation = useMutation({ mutationFn: transfer, onSuccess: () => { toast.success("Titularidade transferida. Sua conta agora é Admin."); window.location.assign("/admin"); } });
   const { data } = useQuery({
     queryKey: ["profiles-all"],
     queryFn: async () => {
@@ -62,14 +69,15 @@ function UsuariosTab({ meuId }: { meuId: string }) {
                 <td className="p-3"><p className="font-medium">{u.nome ?? "—"}</p><p className="text-xs text-muted-foreground">{u.email}</p></td>
                 <td className="p-3"><Badge variant={u.status_acesso === "Aprovado" ? "default" : "secondary"}>{u.status_acesso}</Badge></td>
                 <td className="p-3">
-                  <Select value={u.papel} disabled={eu} onValueChange={(v) => update(u.id, { papel: v as Papel })}>
+                  {u.papel === "Master" ? <Badge>Master</Badge> : <Select value={u.papel} disabled={eu} onValueChange={(v) => update(u.id, { papel: v as Papel })}>
                     <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-                    <SelectContent>{(["Master", "Admin", "Comum"] as const).map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
-                  </Select>
+                    <SelectContent>{(["Admin", "Comum"] as const).map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                  </Select>}
                 </td>
                 <td className="p-3 text-right">
                   {eu ? <span className="text-xs text-muted-foreground">Você</span> : (
-                    <div className="flex justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button size="sm" variant="outline" disabled={u.status_acesso !== "Aprovado"} onClick={() => setTarget(u)}>Transferir Titularidade Master</Button>
                       <Button size="sm" disabled={u.status_acesso === "Aprovado"} onClick={() => update(u.id, { status_acesso: "Aprovado" })}>Aprovar</Button>
                       <Button size="sm" variant="outline" disabled={u.status_acesso === "Bloqueado"} onClick={() => update(u.id, { status_acesso: "Bloqueado" })}>Desaprovar</Button>
                     </div>
@@ -80,6 +88,7 @@ function UsuariosTab({ meuId }: { meuId: string }) {
           })}
         </tbody>
       </table>
+      <ConfirmAction open={target !== null} onClose={() => setTarget(null)} title="Transferir Titularidade Master?" description={`Você passará a Admin e ${target?.nome ?? target?.email ?? "o usuário selecionado"} será o único Master. Você perderá o acesso às aprovações e não poderá desfazer esta transferência por conta própria.`} actionLabel="Confirmar transferência" onConfirm={async () => { if (target) await mutation.mutateAsync({ data: { id: target.id } }); }} />
     </div>
   );
 }

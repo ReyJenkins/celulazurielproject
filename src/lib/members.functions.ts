@@ -27,7 +27,7 @@ export const requestAreaMemberChange = createServerFn({ method: "POST" }).middle
     if (role !== "Comum") throw new Error("Disponível apenas para usuário Comum aprovado");
     const { data: member } = await context.supabase.from("members").select("id").eq("id", data.id).eq("user_id", context.userId).maybeSingle();
     if (!member) throw new Error("Membro não vinculado à sua conta");
-    const { error } = await context.supabase.from("solicitacoes_alteracao").insert({ tabela_alvo: "members", registro_id: member.id, tipo_solicitacao: "Edição", dados_novos: { [data.field]: data.value || null }, status: "Pendente", solicitante_id: context.userId });
+    const { error } = await context.supabase.from("solicitacoes_alteracao").insert({ tabela_alvo: "members", registro_id: member.id, tipo_solicitacao: "Edição", dados_novos: data.patch, status: "Pendente", solicitante_id: context.userId });
     if (error) throw new Error(error.code === "23505" ? "Já existe uma solicitação em análise para este registro." : error.message);
     return { ok: true };
   });

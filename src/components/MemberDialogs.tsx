@@ -11,7 +11,7 @@ import { Select, SelectTrigger, SelectContent, SelectValue, SelectItem } from "@
 import { supabase } from "@/integrations/supabase/client";
 import type { AdminMember } from "@/lib/cell-data";
 import { editAreaMember, requestAreaMemberChange } from "@/lib/members.functions";
-import { editMemberSchema, requestFields } from "@/lib/member-rules";
+import { editMemberSchema, requestFields, changedPersonalFields, requestMemberSchema } from "@/lib/member-rules";
 
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="grid gap-1.5"><Label asChild><span>{label}</span></Label>{children}</label>; }
 export function EditMemberDialog({ member, isMaster, userId, onClose }: { member: AdminMember; isMaster: boolean; userId: string; onClose: () => void }) {
@@ -54,14 +54,18 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
   </DialogContent></Dialog>;
 }
 export function RequestMemberDialog({ member, onClose }: { member: AdminMember; onClose: () => void }) {
-  const [field, setField] = useState<keyof typeof requestFields>("phone");
   const request = useServerFn(requestAreaMemberChange);
   const qc = useQueryClient();
-  const mutation = useMutation({ mutationFn: request, onSuccess: () => { toast.success("Solicitação enviada para aprovação do Master"); void qc.invalidateQueries({ queryKey: ["solicitacoes-pendentes"] }); onClose(); }, onError: (e) => toast.error(e.message) });
-  return <Dialog open onOpenChange={(open) => { if (!open && !mutation.isPending) onClose(); }}><DialogContent className="w-[calc(100%-2rem)]"><DialogHeader><DialogTitle>Solicitar Alteração</DialogTitle><DialogDescription>{member.full_name}</DialogDescription></DialogHeader>
-    <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); mutation.mutate({ data: { id: member.id, field, value: String(new FormData(e.currentTarget).get("value") ?? "") } }); }}>
-      <Field label="Campo"><Select value={field} onValueChange={(v) => { if (v in requestFields) setField(v as keyof typeof requestFields); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{Object.entries(requestFields).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent></Select></Field>
-      <Field label="Novo Valor"><Input key={field} name="value" type={field === "birth_date" ? "date" : "text"} defaultValue={member[field] ?? ""} required /></Field>
+  const mutation = useMutation({ mutationFn: request, onSuccess: () => { toast.success("Solicitação enviada para aprovação do Master"); void qc.invalidateQueries({ queryKey: ["my-requests"] }); void qc.invalidateQueries({ queryKey: ["solicitacoes-pendentes"] }); onClose(); }, onError: (e) => toast.error(e.message) });
+  return <Dialog open onOpenChange={(open) => { if (!open && !mutation.isPending) onClose(); }}><DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto"><DialogHeader><DialogTitle>Solicitar Alteração</DialogTitle><DialogDescription>{member.full_name}</DialogDescription></DialogHeader>
+    <form className="grid gap-4" onSubmit={(e) => {
+      e.preventDefault(); const fd = new FormData(e.currentTarget);
+      const next = Object.fromEntries(Object.keys(requestFields).map((key) => [key, String(fd.get(key) ?? "").trim() || null]));
+      const parsed = requestMemberSchema.safeParse({ id: member.id, patch: changedPersonalFields({ ...member }, next) });
+      if (!parsed.success) { toast.error(parsed.error.issues[0]?.message ?? "Revise os dados"); return; }
+      mutation.mutate({ data: parsed.data });
+    }}>
+      {Object.entries(requestFields).map(([key, label]) => <Field key={key} label={label}>{key === "bio" ? <Textarea name={key} defaultValue={member.bio ?? ""} /> : <Input name={key} type={key === "birth_date" ? "date" : "text"} defaultValue={member[key as keyof typeof requestFields] ?? ""} required={key === "full_name"} />}</Field>)}
       <Button disabled={mutation.isPending}>{mutation.isPending ? "Enviando..." : "Enviar solicitação"}</Button>
     </form>
   </DialogContent></Dialog>;
