@@ -1,8 +1,19 @@
 import { Link } from "@tanstack/react-router";
-import { Grape, Menu } from "lucide-react";
+import { Grape, Menu, User, LogOut, ChevronDown } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { useLeader } from "@/lib/use-leader";
+import { supabase } from "@/integrations/supabase/client";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 const NAV = [
   { to: "/", label: "Início" },
@@ -14,6 +25,10 @@ const NAV = [
 
 export function SiteLayout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const { user, profile, isLeader, loading } = useLeader();
+
+  const roleLabel = profile?.papel === "Comum" ? "Membro" : profile?.papel ?? "Convidado";
+  const portalLabel = isLeader ? "Área do líder" : "Meu Perfil";
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -49,9 +64,54 @@ export function SiteLayout({ children }: { children: ReactNode }) {
             >
               Projetor
             </a>
-            <Button asChild size="sm" className="ml-2">
-              <Link to="/admin">Área do líder</Link>
-            </Button>
+
+            {!loading && user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="ml-2 gap-2">
+                    <User className="size-4 text-primary" />
+                    <span className="max-w-28 truncate font-medium">
+                      {profile?.nome ?? user.email?.split("@")[0] ?? "Minha Conta"}
+                    </span>
+                    <Badge variant={profile?.papel === "Master" ? "default" : "secondary"} className="text-[10px] px-1.5 py-0">
+                      {roleLabel}
+                    </Badge>
+                    <ChevronDown className="size-3.5 opacity-60" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  <DropdownMenuLabel className="font-normal text-xs text-muted-foreground truncate">
+                    {user.email}
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to="/admin" className="cursor-pointer">
+                      <User className="mr-2 size-4" />
+                      {portalLabel}
+                    </Link>
+                  </DropdownMenuItem>
+                  {isLeader && profile?.papel === "Master" && (
+                    <DropdownMenuItem asChild>
+                      <Link to="/aprovacoes" className="cursor-pointer">
+                        Central de Aprovações
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="cursor-pointer text-destructive focus:text-destructive"
+                    onClick={() => supabase.auth.signOut()}
+                  >
+                    <LogOut className="mr-2 size-4" />
+                    Sair
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Button asChild size="sm" className="ml-2">
+                <Link to="/admin">Entrar / Área do líder</Link>
+              </Button>
+            )}
           </nav>
 
           <Button
@@ -86,13 +146,41 @@ export function SiteLayout({ children }: { children: ReactNode }) {
             >
               Projetor
             </a>
-            <Link
-              to="/admin"
-              onClick={() => setOpen(false)}
-              className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
-            >
-              Área do líder
-            </Link>
+
+            {!loading && user ? (
+              <div className="mt-2 border-t pt-2 space-y-1">
+                <div className="flex items-center justify-between px-3 py-1 text-sm font-medium">
+                  <span className="truncate">{profile?.nome ?? user.email}</span>
+                  <Badge variant="outline">{roleLabel}</Badge>
+                </div>
+                <Link
+                  to="/admin"
+                  onClick={() => setOpen(false)}
+                  className="block rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground text-center"
+                >
+                  {portalLabel}
+                </Link>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full text-destructive hover:bg-destructive/10 justify-start"
+                  onClick={() => {
+                    setOpen(false);
+                    supabase.auth.signOut();
+                  }}
+                >
+                  <LogOut className="mr-2 size-4" /> Sair
+                </Button>
+              </div>
+            ) : (
+              <Link
+                to="/admin"
+                onClick={() => setOpen(false)}
+                className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground text-center"
+              >
+                Entrar / Área do líder
+              </Link>
+            )}
           </nav>
         </div>
       </header>

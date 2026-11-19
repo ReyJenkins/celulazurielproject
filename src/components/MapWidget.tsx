@@ -75,7 +75,7 @@ export default function MapWidget({ locations, members }: Props) {
     if (points.length > 0) {
       map.fitBounds(L.latLngBounds(points).pad(0.25));
     } else {
-      map.setView([-16.686, -49.264], 13);
+      map.setView([-23.67, -46.69], 13);
     }
 
     return () => {

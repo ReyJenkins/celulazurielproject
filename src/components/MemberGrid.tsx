@@ -22,11 +22,13 @@ export function MemberGrid({ members }: { members: PublicMember[] }) {
               alt={member.full_name}
               className="absolute inset-0 size-full scale-105 transition-transform duration-500 group-hover:scale-100"
             />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="font-display text-3xl text-primary-foreground/70 transition-opacity duration-300 group-hover:opacity-0">
-                {initials(member.full_name)}
-              </span>
-            </div>
+            {!member.photo_url && (
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="font-display text-3xl text-primary-foreground/70">
+                  {initials(member.full_name)}
+                </span>
+              </div>
+            )}
             <div className="absolute inset-x-0 bottom-0 translate-y-2 bg-gradient-to-t from-black/80 to-transparent p-3 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
               <p className="font-display text-sm font-semibold text-white">{member.full_name}</p>
               <p className="text-xs text-white/75">{member.role_title}</p>

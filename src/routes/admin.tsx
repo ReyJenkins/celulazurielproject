@@ -15,14 +15,17 @@ import { excluirOuSolicitar, type TabelaAlvo } from "@/lib/solicitacoes";
 import { resetPasswordWithPin } from "@/lib/pin-reset.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { eventsQuery, formatDateTimePt, galleryQuery, type AdminMember } from "@/lib/cell-data";
-import { EditMemberDialog, RequestMemberDialog } from "@/components/MemberDialogs";
+import { EditMemberDialog, RequestMemberDialog, RegisterMemberDialog } from "@/components/MemberDialogs";
 import { ApprovalsPanel } from "@/routes/aprovacoes";
 import { getPinState, listAreaMembers } from "@/lib/members.functions";
 import { memberPermissions, showPinCreation } from "@/lib/member-rules";
 import { ConfirmAction } from "@/components/ConfirmAction";
 import { EventEditDialog, PhotoEditDialog, MyRequests } from "@/components/ManagementDialogs";
+import { AttendanceTab } from "@/components/AttendanceTab";
 import { StoragePhoto } from "@/components/StoragePhoto";
 import type { CellEvent, GalleryPhoto } from "@/lib/cell-data";
+import { fetchAddressByCep, formatCep, formatPhone, geocodeAddress, DEFAULT_COORDINATES } from "@/lib/geo";
+import { UserPlus } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -144,13 +147,49 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
   const { data, isPending, isError, refetch } = useQuery({ queryKey: ["members-area", userId], queryFn: () => list() });
   const [editing, setEditing] = useState<AdminMember | null>(null);
   const [requesting, setRequesting] = useState<AdminMember | null>(null);
+  const [showRegisterDialog, setShowRegisterDialog] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Form state for new member
+  const [phone, setPhone] = useState("");
+  const [cep, setCep] = useState("");
+  const [address, setAddress] = useState("");
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number }>(DEFAULT_COORDINATES);
+  const [busyGeocoding, setBusyGeocoding] = useState(false);
+
+  const handleCepChange = async (val: string) => {
+    const formatted = formatCep(val);
+    setCep(formatted);
+    const clean = formatted.replace(/\D/g, "");
+    if (clean.length === 8) {
+      setBusyGeocoding(true);
+      const foundAddress = await fetchAddressByCep(clean);
+      if (foundAddress) {
+        setAddress(foundAddress);
+        const geo = await geocodeAddress(foundAddress);
+        setCoords(geo);
+        toast.success("Endereço e coordenadas localizados pelo CEP");
+      } else {
+        toast.error("CEP não encontrado");
+      }
+      setBusyGeocoding(false);
+    }
+  };
+
+  const handleAddressBlur = async () => {
+    if (address && address.trim()) {
+      const geo = await geocodeAddress(address);
+      setCoords(geo);
+    }
+  };
+
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["members-admin"] });
     void qc.invalidateQueries({ queryKey: ["members-public"] });
     void qc.invalidateQueries({ queryKey: ["members-area"] });
   };
+
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
@@ -161,20 +200,34 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
       const photo_url = file && file.size > 0 ? await uploadFile(file) : null;
       const full_name = text(fd, "full_name");
       if (!full_name) throw new Error("Informe o nome completo");
+
+      let lat = coords.latitude;
+      let lng = coords.longitude;
+      if (address && (!lat || !lng)) {
+        const g = await geocodeAddress(address);
+        lat = g.latitude;
+        lng = g.longitude;
+      }
+
       const { error } = await supabase.from("members").insert({
         full_name,
         role_title: text(fd, "role_title") ?? "Membro",
         birth_date: text(fd, "birth_date"),
-        phone: text(fd, "phone"),
-        address: text(fd, "address"),
+        phone: phone ? formatPhone(phone) : null,
+        address: address || null,
         bio: text(fd, "bio"),
-        latitude: num(fd, "latitude"),
-        longitude: num(fd, "longitude"),
+        latitude: lat,
+        longitude: lng,
         photo_url,
+        show_on_map: fd.get("show_on_map") === "on",
       });
       if (error) throw error;
       toast.success("Membro cadastrado");
       form.reset();
+      setPhone("");
+      setCep("");
+      setAddress("");
+      setCoords(DEFAULT_COORDINATES);
       refresh();
     } catch (err) {
       toast.error((err as Error).message);
@@ -182,49 +235,133 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
       setBusy(false);
     }
   };
+
   const remove = async (id: string) => {
     if (await excluirOuSolicitar("members" satisfies TabelaAlvo, id, isMaster)) refresh();
   };
+
   return (
     <div className={common ? "grid gap-8" : "grid gap-8 lg:grid-cols-2"}>
-      {!common && <form onSubmit={submit} className="surface-card grid gap-3 p-5">
-        <h2 className="font-display text-xl">Novo membro</h2>
-        <Field label="Nome completo"><Input name="full_name" required /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Função"><Input name="role_title" placeholder="Membro" /></Field>
-          <Field label="Nascimento"><Input name="birth_date" type="date" /></Field>
-        </div>
-        <Field label="Telefone (privado)"><Input name="phone" /></Field>
-        <Field label="Endereço (privado)"><Input name="address" /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Latitude aprox."><Input name="latitude" placeholder="-16.68" /></Field>
-          <Field label="Longitude aprox."><Input name="longitude" placeholder="-49.26" /></Field>
-        </div>
-        <Field label="Bio"><Textarea name="bio" rows={2} /></Field>
-        <Field label="Foto"><Input name="photo" type="file" accept="image/*" /></Field>
-        <Button disabled={busy}>{busy ? "Salvando..." : "Salvar"}</Button>
-      </form>}
+      {!common && (
+        <form onSubmit={submit} className="surface-card grid gap-3 p-5">
+          <h2 className="font-display text-xl">Novo membro</h2>
+          <Field label="Nome completo"><Input name="full_name" required /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Função"><Input name="role_title" placeholder="Membro" /></Field>
+            <Field label="Nascimento"><Input name="birth_date" type="date" /></Field>
+          </div>
+          <Field label="Telefone (privado)">
+            <Input
+              name="phone"
+              value={phone}
+              onChange={(e) => setPhone(formatPhone(e.target.value))}
+              placeholder="(11) 99999-9999"
+            />
+          </Field>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field label="Buscar CEP">
+              <Input
+                value={cep}
+                onChange={(e) => void handleCepChange(e.target.value)}
+                placeholder="00000-000"
+                disabled={busyGeocoding}
+              />
+            </Field>
+            <div className="sm:col-span-2">
+              <Field label="Endereço (privado)">
+                <Input
+                  name="address"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  onBlur={() => void handleAddressBlur()}
+                  placeholder="Rua, número, bairro..."
+                />
+              </Field>
+            </div>
+          </div>
+          <Field label="Bio"><Textarea name="bio" rows={2} /></Field>
+          <Field label="Foto"><Input name="photo" type="file" accept="image/*" /></Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input name="show_on_map" type="checkbox" defaultChecked />
+            Mostrar no mapa
+          </label>
+          <Button disabled={busy}>{busy ? "Salvando..." : "Salvar"}</Button>
+        </form>
+      )}
+
       <ul className="grid content-start gap-2">
         {isPending && <li className="text-sm text-muted-foreground">Carregando membros...</li>}
-        {isError && <li><p className="text-sm text-destructive">Não foi possível carregar os membros.</p><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></li>}
-        {data?.length === 0 && <li className="text-sm text-muted-foreground">{common ? "Nenhum cadastro de membro vinculado à sua conta. Aguarde o vínculo pelo Master." : "Nenhum membro cadastrado."}</li>}
+        {isError && (
+          <li>
+            <p className="text-sm text-destructive">Não foi possível carregar os membros.</p>
+            <Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button>
+          </li>
+        )}
+        {data?.length === 0 && (
+          <li className="text-sm text-muted-foreground">
+            {common ? (
+              <div className="surface-card p-6 text-center space-y-4">
+                <p>Nenhum cadastro de membro vinculado à sua conta no momento.</p>
+                <Button onClick={() => setShowRegisterDialog(true)}>
+                  <UserPlus className="mr-2 size-4" /> Cadastrar meus dados para aprovação do líder
+                </Button>
+              </div>
+            ) : (
+              "Nenhum membro cadastrado."
+            )}
+          </li>
+        )}
         {(data ?? []).map((m) => (
           <li key={m.id} className={common ? "surface-card grid gap-3 p-3" : "surface-card flex items-center justify-between gap-3 p-3"}>
             <div className="min-w-0">
               <p className="truncate font-medium">{m.full_name}</p>
-              <p className={common ? "break-words text-sm text-muted-foreground" : "truncate text-xs text-muted-foreground"}>{m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}</p>
+              <p className={common ? "break-words text-sm text-muted-foreground" : "truncate text-xs text-muted-foreground"}>
+                {m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}
+              </p>
             </div>
-            {common ? <Button variant="outline" onClick={() => setRequesting(m)}>Solicitar Alteração</Button> : <div className="flex shrink-0 gap-1">
-              <Button size="icon" variant="ghost" aria-label={`Editar ${m.full_name}`} title="Editar membro" onClick={() => setEditing(m)}><Pencil className="size-4" /></Button>
-              <Button size="icon" variant="ghost" aria-label="Remover" title="Excluir membro" onClick={() => setRemoving(m.id)}><Trash2 className="size-4" /></Button>
-            </div>}
-            {common && <dl className="col-span-full grid gap-2 text-sm">{[["Nascimento", m.birth_date], ["Bio", m.bio], ["Latitude", m.latitude], ["Longitude", m.longitude], ["Mostrar no mapa", m.show_on_map ? "Sim" : "Não"]].map(([label, value]) => <div key={String(label)}><dt className="text-muted-foreground">{label}</dt><dd className="break-words">{value ?? "—"}</dd></div>)}</dl>}
+            {common ? (
+              <Button variant="outline" onClick={() => setRequesting(m)}>Solicitar Alteração</Button>
+            ) : (
+              <div className="flex shrink-0 gap-1">
+                <Button size="icon" variant="ghost" aria-label={`Editar ${m.full_name}`} title="Editar membro" onClick={() => setEditing(m)}>
+                  <Pencil className="size-4" />
+                </Button>
+                <Button size="icon" variant="ghost" aria-label="Remover" title="Excluir membro" onClick={() => setRemoving(m.id)}>
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+            )}
+            {common && (
+              <dl className="col-span-full grid gap-2 text-sm">
+                {[
+                  ["Nascimento", m.birth_date],
+                  ["Bio", m.bio],
+                  ["Latitude", m.latitude],
+                  ["Longitude", m.longitude],
+                  ["Mostrar no mapa", m.show_on_map ? "Sim" : "Não"],
+                ].map(([label, value]) => (
+                  <div key={String(label)}>
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="break-words">{value ?? "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
           </li>
         ))}
       </ul>
+
       {editing && <EditMemberDialog member={editing} isMaster={isMaster} userId={userId} onClose={() => setEditing(null)} />}
       {requesting && <RequestMemberDialog member={requesting} onClose={() => setRequesting(null)} />}
-      <ConfirmAction open={removing !== null} onClose={() => setRemoving(null)} title={isMaster ? "Excluir membro?" : "Solicitar exclusão?"} description={isMaster ? "O membro será excluído. Esta ação não pode ser desfeita." : "O Master analisará o pedido antes de excluir este membro."} actionLabel={isMaster ? "Excluir" : "Enviar pedido"} onConfirm={async () => { if (removing) await remove(removing); }} />
+      {showRegisterDialog && <RegisterMemberDialog onClose={() => setShowRegisterDialog(false)} />}
+      <ConfirmAction
+        open={removing !== null}
+        onClose={() => setRemoving(null)}
+        title={isMaster ? "Excluir membro?" : "Solicitar exclusão?"}
+        description={isMaster ? "O membro será excluído. Esta ação não pode ser desfeita." : "O Master analisará o pedido antes de excluir este membro."}
+        actionLabel={isMaster ? "Excluir" : "Enviar pedido"}
+        onConfirm={async () => { if (removing) await remove(removing); }}
+      />
     </div>
   );
 }
@@ -351,6 +488,13 @@ function PhotosTab({ isMaster }: { isMaster: boolean }) {
 function AdminPage() {
   const { user, profile, isLeader, isMaster, loading } = useLeader();
   const permissions = memberPermissions(profile?.papel ?? null, profile?.status_acesso === "Aprovado");
+  const listArea = useServerFn(listAreaMembers);
+  const { data: areaMembers } = useQuery({
+    queryKey: ["members-area", user?.id],
+    enabled: isLeader && !!user?.id,
+    queryFn: () => listArea(),
+  });
+
   return (
     <SiteLayout>
       <section className="mx-auto w-full max-w-6xl px-5 py-14">
@@ -371,6 +515,7 @@ function AdminPage() {
           <>
             <div className="surface-card mx-auto max-w-md p-6 text-center">
               <h1 className="font-display text-2xl">Meus dados</h1>
+              <p className="mt-1 text-sm text-muted-foreground">Área do Membro</p>
               <Button className="mt-4" variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
             </div>
             {permissions.request && <div className="mt-6"><MembersTab key={user.id} isMaster={false} userId={user.id} common /></div>}
@@ -389,11 +534,13 @@ function AdminPage() {
             <Tabs defaultValue="membros" className="mt-8">
               <TabsList className="h-auto flex-wrap">
                 <TabsTrigger value="membros">Membros</TabsTrigger>
+                <TabsTrigger value="frequencia">Frequência</TabsTrigger>
                 <TabsTrigger value="eventos">Eventos</TabsTrigger>
                 <TabsTrigger value="fotos">Fotos</TabsTrigger>
                 {permissions.approvals && <TabsTrigger value="aprovacoes">Aprovações</TabsTrigger>}
               </TabsList>
               <TabsContent value="membros" className="mt-6"><MembersTab key={user.id} isMaster={isMaster} userId={user.id} /></TabsContent>
+              <TabsContent value="frequencia" className="mt-6"><AttendanceTab isMaster={isMaster} members={areaMembers ?? []} /></TabsContent>
               <TabsContent value="eventos" className="mt-6"><EventsTab isMaster={isMaster} /></TabsContent>
               <TabsContent value="fotos" className="mt-6"><PhotosTab isMaster={isMaster} /></TabsContent>
               {permissions.approvals && <TabsContent value="aprovacoes" className="mt-6"><ApprovalsPanel userId={user.id} /></TabsContent>}

@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { ConfirmAction } from "@/components/ConfirmAction";
+import { TransferMasterDialog } from "@/components/TransferMasterDialog";
 import { transferMaster } from "@/lib/management.functions";
 import { toast } from "sonner";
 import { SiteLayout } from "@/components/SiteLayout";
@@ -88,7 +88,13 @@ function UsuariosTab({ meuId }: { meuId: string }) {
           })}
         </tbody>
       </table>
-      <ConfirmAction open={target !== null} onClose={() => setTarget(null)} title="Transferir Titularidade Master?" description={`Você passará a Admin e ${target?.nome ?? target?.email ?? "o usuário selecionado"} será o único Master. Você perderá o acesso às aprovações e não poderá desfazer esta transferência por conta própria.`} actionLabel="Confirmar transferência" onConfirm={async () => { if (target) await mutation.mutateAsync({ data: { id: target.id } }); }} />
+      <TransferMasterDialog
+        target={target}
+        onClose={() => setTarget(null)}
+        onConfirm={async (t) => {
+          await mutation.mutateAsync({ data: { id: t.id } });
+        }}
+      />
     </div>
   );
 }

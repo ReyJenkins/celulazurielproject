@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { editMemberSchema, requestMemberSchema } from "./member-rules";
 
@@ -36,3 +37,50 @@ export const getPinState = createServerFn({ method: "POST" }).middleware([requir
   if (error) throw new Error(error.message);
   return data === true;
 });
+
+export const requestInitialMemberRegistration = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) =>
+    z
+      .object({
+        full_name: z.string().trim().min(1, "Informe o nome completo"),
+        phone: z.string().trim().nullable(),
+        birth_date: z.string().nullable(),
+        address: z.string().trim().nullable(),
+        bio: z.string().trim().nullable(),
+        latitude: z.number().nullable(),
+        longitude: z.number().nullable(),
+      })
+      .strict()
+      .parse(input)
+  )
+  .handler(async ({ context, data }) => {
+    const { data: existing } = await context.supabase
+      .from("members")
+      .select("id")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+
+    if (existing) {
+      throw new Error("Você já possui um cadastro de membro vinculado.");
+    }
+
+    const { error } = await context.supabase
+      .from("solicitacoes_alteracao")
+      .insert({
+        tabela_alvo: "members",
+        tipo_solicitacao: "Cadastro",
+        dados_novos: data,
+        status: "Pendente",
+        solicitante_id: context.userId,
+      } as never);
+
+    if (error) {
+      if (error.code === "23505") {
+        throw new Error("Você já possui uma solicitação de cadastro em análise.");
+      }
+      throw new Error(error.message);
+    }
+
+    return { ok: true };
+  });
