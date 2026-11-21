@@ -52,14 +52,40 @@ export async function fetchAddressByCep(cep: string): Promise<string | null> {
 }
 
 export async function geocodeAddress(
-  address: string
+  address: string,
+  cep?: string
 ): Promise<{ latitude: number; longitude: number }> {
+  const cleanCep = (cep ?? "").replace(/\D/g, "");
+
+  // Tentativa 1: Busca direta pelo CEP se fornecido e válido
+  if (cleanCep.length === 8) {
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?postalcode=${cleanCep}&country=Brazil&format=json&limit=1`,
+        { headers: { "Accept-Language": "pt-BR" } }
+      );
+      if (res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list) && list.length > 0 && list[0].lat && list[0].lon) {
+          const lat = Number(list[0].lat);
+          const lon = Number(list[0].lon);
+          if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+            return { latitude: lat, longitude: lon };
+          }
+        }
+      }
+    } catch {
+      // continua para busca por endereço textual
+    }
+  }
+
   if (!address || !address.trim()) {
     return DEFAULT_COORDINATES;
   }
 
+  // Tentativa 2: Busca pelo endereço textual completo
   try {
-    const query = encodeURIComponent(`${address}, Brasil`);
+    const query = encodeURIComponent(`${address.trim()}, Brasil`);
     const res = await fetch(
       `https://nominatim.openstreetmap.org/search?format=json&q=${query}&limit=1`,
       {
@@ -68,13 +94,42 @@ export async function geocodeAddress(
         },
       }
     );
-    if (!res.ok) return DEFAULT_COORDINATES;
-    const list = await res.json();
-    if (Array.isArray(list) && list.length > 0 && list[0].lat && list[0].lon) {
-      const lat = Number(list[0].lat);
-      const lon = Number(list[0].lon);
-      if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
-        return { latitude: lat, longitude: lon };
+    if (res.ok) {
+      const list = await res.json();
+      if (Array.isArray(list) && list.length > 0 && list[0].lat && list[0].lon) {
+        const lat = Number(list[0].lat);
+        const lon = Number(list[0].lon);
+        if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+          return { latitude: lat, longitude: lon };
+        }
+      }
+    }
+  } catch {
+    // continua para fallback simplificado
+  }
+
+  // Tentativa 3: Se o endereço tiver complementos (apto, bloco, etc.), limpa e tenta rua + cidade
+  try {
+    const simplified = address
+      .replace(/(?:apto|apt|bloco|bl|casa|fundos|condom[íi]nio|lote|qd|quadra)\s*[\w\d-]+/gi, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+
+    if (simplified && simplified !== address.trim()) {
+      const query = encodeURIComponent(`${simplified}, Brasil`);
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&q=${query}&limit=1`,
+        { headers: { "Accept-Language": "pt-BR" } }
+      );
+      if (res.ok) {
+        const list = await res.json();
+        if (Array.isArray(list) && list.length > 0 && list[0].lat && list[0].lon) {
+          const lat = Number(list[0].lat);
+          const lon = Number(list[0].lon);
+          if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+            return { latitude: lat, longitude: lon };
+          }
+        }
       }
     }
   } catch {

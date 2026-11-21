@@ -1,7 +1,8 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, useRef, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,15 +10,18 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectTrigger, SelectContent, SelectValue, SelectItem } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { StoragePhoto } from "@/components/StoragePhoto";
 import type { AdminMember } from "@/lib/cell-data";
 import { editAreaMember, requestAreaMemberChange, requestInitialMemberRegistration } from "@/lib/members.functions";
 import { editMemberSchema, requestFields, changedPersonalFields, requestMemberSchema } from "@/lib/member-rules";
 import { fetchAddressByCep, formatCep, formatPhone, geocodeAddress, DEFAULT_COORDINATES } from "@/lib/geo";
 
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="grid gap-1.5"><Label asChild><span>{label}</span></Label>{children}</label>; }
+
 export function EditMemberDialog({ member, isMaster, userId, onClose }: { member: AdminMember; isMaster: boolean; userId: string; onClose: () => void }) {
   const qc = useQueryClient();
   const edit = useServerFn(editAreaMember);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [account, setAccount] = useState(member.user_id ?? "none");
   const [phone, setPhone] = useState(member.phone ? formatPhone(member.phone) : "");
   const [cep, setCep] = useState("");
@@ -27,6 +31,10 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
     longitude: member.longitude ?? DEFAULT_COORDINATES.longitude,
   });
   const [busyGeocoding, setBusyGeocoding] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [currentPhotoUrl, setCurrentPhotoUrl] = useState<string | null>(member.photo_url ?? null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   const handleCepChange = async (val: string) => {
     const formatted = formatCep(val);
@@ -37,7 +45,7 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
       const foundAddress = await fetchAddressByCep(clean);
       if (foundAddress) {
         setAddress(foundAddress);
-        const geo = await geocodeAddress(foundAddress);
+        const geo = await geocodeAddress(foundAddress, clean);
         setCoords(geo);
         toast.success("Endereço e coordenadas localizados pelo CEP");
       } else {
@@ -49,8 +57,10 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
 
   const handleAddressBlur = async () => {
     if (address && address.trim()) {
-      const geo = await geocodeAddress(address);
+      setBusyGeocoding(true);
+      const geo = await geocodeAddress(address, cep);
       setCoords(geo);
+      setBusyGeocoding(false);
     }
   };
 
@@ -58,6 +68,7 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
     const { data, error } = await supabase.from("profiles").select("id, nome, email").order("nome");
     if (error) throw error; return data ?? [];
   } });
+
   const mutation = useMutation({ mutationFn: edit, onSuccess: (updated) => {
     qc.setQueryData<AdminMember[]>(["members-area", userId], (old) => old?.map((m) => m.id === updated.id ? updated : m));
     void qc.invalidateQueries({ queryKey: ["members-area"] });
@@ -65,16 +76,38 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
     void qc.invalidateQueries({ queryKey: ["members-public"] });
     toast.success("Membro atualizado"); onClose();
   }, onError: (e) => toast.error(e.message) });
+
   const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault(); const fd = new FormData(e.currentTarget);
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
     const text = (key: string) => String(fd.get(key) ?? "").trim() || null;
+
     let lat = coords.latitude;
     let lng = coords.longitude;
-    if (address && (!lat || !lng)) {
-      const g = await geocodeAddress(address);
-      lat = g.latitude;
-      lng = g.longitude;
+    if (address && address.trim()) {
+      if (lat == null || lng == null || (lat === DEFAULT_COORDINATES.latitude && lng === DEFAULT_COORDINATES.longitude)) {
+        const g = await geocodeAddress(address, cep);
+        lat = g.latitude;
+        lng = g.longitude;
+      }
     }
+
+    let finalPhotoUrl = currentPhotoUrl;
+    if (photoFile && photoFile.size > 0) {
+      setUploadingPhoto(true);
+      try {
+        const path = `${crypto.randomUUID()}-${photoFile.name.replace(/[^\w.-]/g, "_")}`;
+        const { error: uploadError } = await supabase.storage.from("fotos").upload(path, photoFile);
+        if (uploadError) throw uploadError;
+        finalPhotoUrl = path;
+      } catch (err) {
+        toast.error(`Falha ao fazer upload da foto: ${(err as Error).message}`);
+        setUploadingPhoto(false);
+        return;
+      }
+      setUploadingPhoto(false);
+    }
+
     const parsed = editMemberSchema.safeParse({
       id: member.id,
       patch: {
@@ -84,7 +117,7 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
         phone: phone ? formatPhone(phone) : null,
         address: address || null,
         bio: text("bio"),
-        photo_url: text("photo_url"),
+        photo_url: finalPhotoUrl,
         latitude: lat,
         longitude: lng,
         show_on_map: fd.get("show_on_map") === "on",
@@ -94,7 +127,8 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
     if (!parsed.success) { toast.error(parsed.error.issues[0]?.message ?? "Revise os dados"); return; }
     mutation.mutate({ data: parsed.data });
   };
-  return <Dialog open onOpenChange={(open) => { if (!open && !mutation.isPending) onClose(); }}><DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto" aria-describedby={undefined}>
+
+  return <Dialog open onOpenChange={(open) => { if (!open && !mutation.isPending && !uploadingPhoto) onClose(); }}><DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto" aria-describedby={undefined}>
     <DialogHeader><DialogTitle>Editar membro</DialogTitle></DialogHeader>
     <form onSubmit={submit} className="grid gap-3">
       <Field label="Nome completo"><Input name="full_name" defaultValue={member.full_name} required /></Field>
@@ -115,10 +149,69 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
         </div>
       </div>
       <Field label="Bio"><Textarea name="bio" defaultValue={member.bio ?? ""} /></Field>
-      <Field label="Foto (URL ou arquivo existente)"><Input name="photo_url" defaultValue={member.photo_url ?? ""} /></Field>
+
+      <Field label="Foto do membro">
+        <div className="space-y-3 rounded-lg border border-border p-3">
+          {(photoPreview || currentPhotoUrl) && (
+            <div className="flex items-center gap-3">
+              {photoPreview ? (
+                <img
+                  src={photoPreview}
+                  alt="Prévia"
+                  className="size-16 rounded-full object-cover border-2 border-primary/40 shadow-sm"
+                />
+              ) : currentPhotoUrl ? (
+                <StoragePhoto
+                  value={currentPhotoUrl}
+                  alt={member.full_name}
+                  className="size-16 rounded-full object-cover border shadow-sm"
+                />
+              ) : null}
+              <div className="flex flex-col gap-1">
+                <span className="text-xs font-medium">
+                  {photoPreview ? "Nova foto selecionada" : "Foto atual"}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs text-destructive hover:bg-destructive/10"
+                  onClick={() => {
+                    setPhotoFile(null);
+                    setPhotoPreview(null);
+                    setCurrentPhotoUrl(null);
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                >
+                  <X className="mr-1 size-3" /> Remover foto
+                </Button>
+              </div>
+            </div>
+          )}
+          <div className="flex items-center gap-2">
+            <Input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="cursor-pointer file:cursor-pointer"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  setPhotoFile(file);
+                  setPhotoPreview(URL.createObjectURL(file));
+                }
+              }}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Selecione uma imagem do computador. O upload para o Storage é feito automaticamente ao salvar.
+          </p>
+        </div>
+      </Field>
+
       <label className="flex items-center gap-2 text-sm"><input name="show_on_map" type="checkbox" defaultChecked={member.show_on_map} />Mostrar no mapa</label>
       {isMaster && <Field label="Conta vinculada"><Select value={account} onValueChange={setAccount}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">Sem conta vinculada</SelectItem>{(accounts.data ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.nome ?? p.email ?? p.id}</SelectItem>)}</SelectContent></Select>{accounts.isError && <p className="text-sm text-destructive">Não foi possível carregar as contas.</p>}</Field>}
-      <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={mutation.isPending} onClick={onClose}>Cancelar</Button><Button disabled={mutation.isPending}>{mutation.isPending ? "Salvando..." : "Salvar alterações"}</Button></div>
+      <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={mutation.isPending || uploadingPhoto} onClick={onClose}>Cancelar</Button><Button disabled={mutation.isPending || uploadingPhoto}>{mutation.isPending || uploadingPhoto ? "Salvando..." : "Salvar alterações"}</Button></div>
     </form>
   </DialogContent></Dialog>;
 }
@@ -161,9 +254,9 @@ export function RegisterMemberDialog({ onClose }: { onClose: () => void }) {
       const foundAddress = await fetchAddressByCep(clean);
       if (foundAddress) {
         setAddress(foundAddress);
-        const geo = await geocodeAddress(foundAddress);
+        const geo = await geocodeAddress(foundAddress, clean);
         setCoords(geo);
-        toast.success("Endereço localizado pelo CEP");
+        toast.success("Endereço e coordenadas localizados pelo CEP");
       } else {
         toast.error("CEP não encontrado");
       }
@@ -173,8 +266,10 @@ export function RegisterMemberDialog({ onClose }: { onClose: () => void }) {
 
   const handleAddressBlur = async () => {
     if (address && address.trim()) {
-      const geo = await geocodeAddress(address);
+      setBusyGeocoding(true);
+      const geo = await geocodeAddress(address, cep);
       setCoords(geo);
+      setBusyGeocoding(false);
     }
   };
 
@@ -199,10 +294,12 @@ export function RegisterMemberDialog({ onClose }: { onClose: () => void }) {
 
     let lat = coords.latitude;
     let lng = coords.longitude;
-    if (address && (!lat || !lng)) {
-      const g = await geocodeAddress(address);
-      lat = g.latitude;
-      lng = g.longitude;
+    if (address && address.trim()) {
+      if (!lat || !lng || (lat === DEFAULT_COORDINATES.latitude && lng === DEFAULT_COORDINATES.longitude)) {
+        const g = await geocodeAddress(address, cep);
+        lat = g.latitude;
+        lng = g.longitude;
+      }
     }
 
     mutation.mutate({

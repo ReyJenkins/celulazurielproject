@@ -60,16 +60,57 @@ export default function MapWidget({ locations, members }: Props) {
       points.push([location.latitude, location.longitude]);
     }
 
-    for (const member of members) {
-      if (member.latitude == null || member.longitude == null) continue;
-      L.marker([member.latitude, member.longitude], {
-        icon: pin("oklch(0.45 0.09 145)", 14, member.full_name),
-      })
-        .addTo(layer)
-        .bindPopup(
-          `<strong>${member.full_name}</strong><br/><span style="opacity:.75">${member.role_title} — localização aproximada</span>`,
-        );
-      points.push([member.latitude, member.longitude]);
+    // Filtrar todos os membros com coordenadas válidas
+    const validMembers = members.filter(
+      (m) =>
+        m.latitude != null &&
+        m.longitude != null &&
+        !Number.isNaN(Number(m.latitude)) &&
+        !Number.isNaN(Number(m.longitude))
+    );
+
+    // Agrupar membros por proximidade geográfica para tratamento de sobreposição (mesmo endereço)
+    const groups = new Map<string, PublicMember[]>();
+    for (const member of validMembers) {
+      const key = `${member.latitude!.toFixed(5)},${member.longitude!.toFixed(5)}`;
+      const list = groups.get(key) ?? [];
+      list.push(member);
+      groups.set(key, list);
+    }
+
+    // Renderizar membros com distribuição circular (jitter/offset de ~0.00015 graus) em caso de sobreposição
+    for (const [, groupMembers] of groups) {
+      const totalInGroup = groupMembers.length;
+
+      groupMembers.forEach((member, index) => {
+        let lat = Number(member.latitude);
+        let lng = Number(member.longitude);
+
+        if (totalInGroup > 1) {
+          const angle = (2 * Math.PI * index) / totalInGroup;
+          const radius = 0.00015;
+          lat += radius * Math.cos(angle);
+          const cosLat = Math.cos((member.latitude! * Math.PI) / 180) || 1;
+          lng += (radius * Math.sin(angle)) / cosLat;
+        } else {
+          // Se coincidir quase exatamente com alguma location, aplica um pequeno deslocamento para não ficar oculto
+          const overlapsLocation = locations.some(
+            (loc) => Math.hypot(loc.latitude - lat, loc.longitude - lng) < 0.0001
+          );
+          if (overlapsLocation) {
+            lat += 0.00015;
+          }
+        }
+
+        L.marker([lat, lng], {
+          icon: pin("oklch(0.45 0.09 145)", 14, member.full_name),
+        })
+          .addTo(layer)
+          .bindPopup(
+            `<strong>${member.full_name}</strong><br/><span style="opacity:.75">${member.role_title} — localização aproximada</span>`,
+          );
+        points.push([lat, lng]);
+      });
     }
 
     if (points.length > 0) {

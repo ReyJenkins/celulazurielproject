@@ -167,7 +167,7 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
       const foundAddress = await fetchAddressByCep(clean);
       if (foundAddress) {
         setAddress(foundAddress);
-        const geo = await geocodeAddress(foundAddress);
+        const geo = await geocodeAddress(foundAddress, clean);
         setCoords(geo);
         toast.success("Endereço e coordenadas localizados pelo CEP");
       } else {
@@ -179,8 +179,10 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
 
   const handleAddressBlur = async () => {
     if (address && address.trim()) {
-      const geo = await geocodeAddress(address);
+      setBusyGeocoding(true);
+      const geo = await geocodeAddress(address, cep);
       setCoords(geo);
+      setBusyGeocoding(false);
     }
   };
 
@@ -203,10 +205,12 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
 
       let lat = coords.latitude;
       let lng = coords.longitude;
-      if (address && (!lat || !lng)) {
-        const g = await geocodeAddress(address);
-        lat = g.latitude;
-        lng = g.longitude;
+      if (address && address.trim()) {
+        if (!lat || !lng || (lat === DEFAULT_COORDINATES.latitude && lng === DEFAULT_COORDINATES.longitude)) {
+          const g = await geocodeAddress(address, cep);
+          lat = g.latitude;
+          lng = g.longitude;
+        }
       }
 
       const { error } = await supabase.from("members").insert({

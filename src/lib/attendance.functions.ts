@@ -27,6 +27,7 @@ export const createMeeting = createServerFn({ method: "POST" })
     z
       .object({
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida"),
+        meeting_type: z.enum(["Culto de Domingo", "Célula de Sábado", "Outro dia"]).optional().default("Célula de Sábado"),
         topic: z.string().trim().nullable(),
         location: z.string().trim().nullable(),
         notes: z.string().trim().nullable(),
@@ -40,17 +41,35 @@ export const createMeeting = createServerFn({ method: "POST" })
       throw new Error("Sem permissão para criar reuniões de célula");
     }
 
-    const { data: meeting, error: meetingErr } = await context.supabase
+    const insertPayload: Record<string, unknown> = {
+      date: data.date,
+      meeting_type: data.meeting_type,
+      topic: data.topic,
+      location: data.location,
+      notes: data.notes,
+      leader_id: context.userId,
+    };
+
+    let { data: meeting, error: meetingErr } = await context.supabase
       .from("cell_meetings" as never)
-      .insert({
-        date: data.date,
-        topic: data.topic,
-        location: data.location,
-        notes: data.notes,
-        leader_id: context.userId,
-      } as never)
+      .insert(insertPayload as never)
       .select("*")
       .single();
+
+    // Fallback gracioso caso a coluna meeting_type ainda não tenha sido aplicada no Supabase remoto
+    if (meetingErr && (meetingErr.message?.includes("meeting_type") || meetingErr.code === "42703" || meetingErr.code === "PGRST204")) {
+      delete insertPayload.meeting_type;
+      const retry = await context.supabase
+        .from("cell_meetings" as never)
+        .insert({
+          ...insertPayload,
+          topic: data.topic ? `[${data.meeting_type}] ${data.topic}` : `[${data.meeting_type}]`,
+        } as never)
+        .select("*")
+        .single();
+      meeting = retry.data;
+      meetingErr = retry.error;
+    }
 
     if (meetingErr) throw new Error(meetingErr.message);
 
@@ -183,4 +202,37 @@ export const deleteMeeting = createServerFn({ method: "POST" })
 
     if (error) throw new Error(error.message);
     return { ok: true };
+  });
+
+export const getPeriodReport = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(
+    z
+      .object({
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
+      })
+      .strict()
+  )
+  .handler(async ({ context, data }) => {
+    let query = context.supabase
+      .from("cell_meetings" as never)
+      .select("*, cell_attendance(*)")
+      .order("date", { ascending: false });
+
+    if (data.startDate) {
+      query = query.gte("date", data.startDate);
+    }
+    if (data.endDate) {
+      query = query.lte("date", data.endDate);
+    }
+
+    const { data: records, error } = await query;
+    if (error) {
+      if (error.code === "PGRST205" || error.message?.includes("does not exist") || error.code === "42P01") {
+        return [];
+      }
+      throw new Error(error.message);
+    }
+    return (records ?? []) as Array<CellMeeting & { cell_attendance: CellAttendance[] }>;
   });

@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Grape, Menu, User, LogOut, ChevronDown } from "lucide-react";
+import { Grape, Menu, User, LogOut, ChevronDown, Tv } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,14 +56,6 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 {item.label}
               </Link>
             ))}
-            <a
-              href="https://kingstudio-gamma.vercel.app/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              Projetor
-            </a>
 
             {!loading && user ? (
               <DropdownMenu>
@@ -97,6 +89,17 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                       </Link>
                     </DropdownMenuItem>
                   )}
+                  <DropdownMenuItem asChild>
+                    <a
+                      href="https://kingstudio-gamma.vercel.app/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="cursor-pointer"
+                    >
+                      <Tv className="mr-2 size-4" />
+                      Projetor
+                    </a>
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     className="cursor-pointer text-destructive focus:text-destructive"
@@ -137,15 +140,6 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 {item.label}
               </Link>
             ))}
-            <a
-              href="https://kingstudio-gamma.vercel.app/"
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setOpen(false)}
-              className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-            >
-              Projetor
-            </a>
 
             {!loading && user ? (
               <div className="mt-2 border-t pt-2 space-y-1">
@@ -160,6 +154,16 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 >
                   {portalLabel}
                 </Link>
+                <a
+                  href="https://kingstudio-gamma.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setOpen(false)}
+                  className="flex items-center rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <Tv className="mr-2 size-4" />
+                  Projetor
+                </a>
                 <Button
                   variant="ghost"
                   size="sm"

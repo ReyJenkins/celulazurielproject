@@ -1,6 +1,9 @@
+export type MeetingType = "Culto de Domingo" | "Célula de Sábado" | "Outro dia";
+
 export type CellMeeting = {
   id: string;
   date: string;
+  meeting_type?: MeetingType | string | null;
   topic: string | null;
   location: string | null;
   leader_id: string | null;
@@ -22,4 +25,8 @@ export type AttendanceSummary = {
   totalPresent: number;
   totalAbsent: number;
   totalVisitors: number;
+};
+
+export type MeetingWithAttendance = CellMeeting & {
+  attendance: CellAttendance[];
 };
