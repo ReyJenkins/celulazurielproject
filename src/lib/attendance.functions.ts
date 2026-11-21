@@ -58,7 +58,7 @@ export const createMeeting = createServerFn({ method: "POST" })
 
     // Fallback gracioso caso a coluna meeting_type ainda não tenha sido aplicada no Supabase remoto
     if (meetingErr && (meetingErr.message?.includes("meeting_type") || meetingErr.code === "42703" || meetingErr.code === "PGRST204")) {
-      delete insertPayload.meeting_type;
+      delete insertPayload["meeting_type"];
       const retry = await context.supabase
         .from("cell_meetings" as never)
         .insert({
@@ -71,7 +71,9 @@ export const createMeeting = createServerFn({ method: "POST" })
       meetingErr = retry.error;
     }
 
-    if (meetingErr) throw new Error(meetingErr.message);
+    if (meetingErr || !meeting) throw new Error(meetingErr?.message ?? "Falha ao criar reunião");
+
+    const createdMeeting = meeting as unknown as CellMeeting;
 
     // Populate initial attendance rows for all active members
     const { data: members } = await context.supabase
@@ -80,7 +82,7 @@ export const createMeeting = createServerFn({ method: "POST" })
 
     if (members && members.length > 0) {
       const rows = members.map((m: { id: string }) => ({
-        meeting_id: (meeting as CellMeeting).id,
+        meeting_id: createdMeeting.id,
         member_id: m.id,
         present: false,
         is_visitor: false,
@@ -91,7 +93,7 @@ export const createMeeting = createServerFn({ method: "POST" })
         .insert(rows as never);
     }
 
-    return meeting as CellMeeting;
+    return createdMeeting;
   });
 
 export const getMeetingAttendance = createServerFn({ method: "POST" })

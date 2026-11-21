@@ -64,18 +64,22 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
     }
   };
 
-  const accounts = useQuery({ queryKey: ["member-account-options", userId], enabled: isMaster, queryFn: async () => {
-    const { data, error } = await supabase.from("profiles").select("id, nome, email").order("nome");
-    if (error) throw error; return data ?? [];
-  } });
+  const accounts = useQuery({
+    queryKey: ["member-account-options", userId], enabled: isMaster, queryFn: async () => {
+      const { data, error } = await supabase.from("profiles").select("id, nome, email").order("nome");
+      if (error) throw error; return data ?? [];
+    }
+  });
 
-  const mutation = useMutation({ mutationFn: edit, onSuccess: (updated) => {
-    qc.setQueryData<AdminMember[]>(["members-area", userId], (old) => old?.map((m) => m.id === updated.id ? updated : m));
-    void qc.invalidateQueries({ queryKey: ["members-area"] });
-    void qc.invalidateQueries({ queryKey: ["members-admin"] });
-    void qc.invalidateQueries({ queryKey: ["members-public"] });
-    toast.success("Membro atualizado"); onClose();
-  }, onError: (e) => toast.error(e.message) });
+  const mutation = useMutation({
+    mutationFn: edit, onSuccess: (updated) => {
+      qc.setQueryData<AdminMember[]>(["members-area", userId], (old) => old?.map((m) => m.id === updated.id ? updated : m));
+      void qc.invalidateQueries({ queryKey: ["members-area"] });
+      void qc.invalidateQueries({ queryKey: ["members-admin"] });
+      void qc.invalidateQueries({ queryKey: ["members-public"] });
+      toast.success("Membro atualizado"); onClose();
+    }, onError: (e) => toast.error(e.message)
+  });
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();

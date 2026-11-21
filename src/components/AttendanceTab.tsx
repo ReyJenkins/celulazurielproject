@@ -257,11 +257,11 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
     const dataset =
       reportPeriod === "current" && currentMeeting
         ? [
-            {
-              ...currentMeeting,
-              cell_attendance: attendanceRecords,
-            },
-          ]
+          {
+            ...currentMeeting,
+            cell_attendance: attendanceRecords,
+          },
+        ]
         : fetchedMeetings;
 
     let totalPresentCount = 0;
@@ -428,33 +428,32 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
                   <strong style="font-size:12px; color:#334155;">Membros Chamados:</strong>
                   <ul style="list-style:none; padding:0; margin:6px 0 0; font-size:11px;">
                     ${mems
-                      .map((att) => {
-                        const mem = att.member_id ? memberMap.get(att.member_id) : null;
-                        const name = mem?.full_name ?? "Membro";
-                        return `<li style="padding: 3px 0; border-bottom: 1px dashed #f1f5f9; display: flex; justify-content: space-between;">
+              .map((att) => {
+                const mem = att.member_id ? memberMap.get(att.member_id) : null;
+                const name = mem?.full_name ?? "Membro";
+                return `<li style="padding: 3px 0; border-bottom: 1px dashed #f1f5f9; display: flex; justify-content: space-between;">
                           <span>${name}</span>
                           <span style="font-weight:bold; color:${att.present ? "#059669" : "#e11d48"}">${att.present ? "Presente" : "Ausente"}</span>
                         </li>`;
-                      })
-                      .join("")}
+              })
+              .join("")}
                   </ul>
                 </div>
                 <div>
                   <strong style="font-size:12px; color:#334155;">Visitantes de Honra:</strong>
-                  ${
-                    visitors.length === 0
-                      ? `<p style="font-size:11px; color:#94a3b8; margin-top:6px;">Nenhum visitante registrado.</p>`
-                      : `<ul style="list-style:none; padding:0; margin:6px 0 0; font-size:11px;">
+                  ${visitors.length === 0
+              ? `<p style="font-size:11px; color:#94a3b8; margin-top:6px;">Nenhum visitante registrado.</p>`
+              : `<ul style="list-style:none; padding:0; margin:6px 0 0; font-size:11px;">
                           ${visitors
-                            .map(
-                              (vis) =>
-                                `<li style="padding: 3px 0; border-bottom: 1px dashed #f1f5f9; color:#d97706; font-weight:500;">
+                .map(
+                  (vis) =>
+                    `<li style="padding: 3px 0; border-bottom: 1px dashed #f1f5f9; color:#d97706; font-weight:500;">
                                   ★ ${vis.visitor_name ?? "Visitante"}
                                 </li>`
-                            )
-                            .join("")}
+                )
+                .join("")}
                         </ul>`
-                  }
+            }
                 </div>
               </div>
             </div>
@@ -841,17 +840,15 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
                     <li
                       key={rec.id}
                       onClick={() => handleToggle(rec)}
-                      className={`flex cursor-pointer items-center justify-between py-3 px-2 rounded-md transition-colors ${
-                        rec.present ? "bg-emerald-500/10 font-medium" : "hover:bg-muted/50"
-                      }`}
+                      className={`flex cursor-pointer items-center justify-between py-3 px-2 rounded-md transition-colors ${rec.present ? "bg-emerald-500/10 font-medium" : "hover:bg-muted/50"
+                        }`}
                     >
                       <div className="flex items-center gap-3">
                         <div
-                          className={`flex size-6 items-center justify-center rounded border transition-colors ${
-                            rec.present
+                          className={`flex size-6 items-center justify-center rounded border transition-colors ${rec.present
                               ? "bg-emerald-600 border-emerald-600 text-white"
                               : "border-muted-foreground/40 bg-background"
-                          }`}
+                            }`}
                         >
                           {rec.present && <CheckCircle2 className="size-4" />}
                         </div>

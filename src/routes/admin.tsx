@@ -118,10 +118,12 @@ function PinCard({ userId }: { userId: string }) {
   const qc = useQueryClient();
   const getState = useServerFn(getPinState);
   const { data: hasPin, isError, refetch } = useQuery({ queryKey: ["pin-state", userId], queryFn: () => getState() });
-  const mutation = useMutation({ mutationFn: async (pin: string) => {
-    const { error } = await supabase.rpc("definir_pin", { _pin: pin });
-    if (error) throw error;
-  }, onSuccess: () => { qc.setQueryData(["pin-state", userId], true); toast.success("PIN salvo"); }, onError: (e) => toast.error(e.message) });
+  const mutation = useMutation({
+    mutationFn: async (pin: string) => {
+      const { error } = await supabase.rpc("definir_pin", { _pin: pin });
+      if (error) throw error;
+    }, onSuccess: () => { qc.setQueryData(["pin-state", userId], true); toast.success("PIN salvo"); }, onError: (e) => toast.error(e.message)
+  });
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
