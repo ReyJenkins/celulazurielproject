@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { useLeader } from "@/lib/use-leader";
 import { excluirOuSolicitar, type TabelaAlvo } from "@/lib/solicitacoes";
@@ -152,24 +153,42 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
   const [busy, setBusy] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
   const [selectedMember, setSelectedMember] = useState<AdminMember | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
+  const availableRoles = useMemo(() => {
+    const roles = new Set<string>();
+    (data ?? []).forEach((m) => {
+      if (m.role_title && m.role_title.trim()) {
+        roles.add(m.role_title.trim());
+      }
+    });
+    return Array.from(roles).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [data]);
+
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    if (q.length < 3) return [];
-    return (data ?? []).filter((m) => {
+    let list = data ?? [];
+
+    if (roleFilter !== "all") {
+      list = list.filter((m) => (m.role_title ?? "").trim() === roleFilter);
+    }
+
+    if (q.length < 3) return list;
+
+    return list.filter((m) => {
       const name = (m.full_name ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       const role = (m.role_title ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       return name.includes(q) || role.includes(q);
     });
-  }, [data, searchQuery]);
+  }, [data, searchQuery, roleFilter]);
 
   const displayedMembers = useMemo(() => {
     if (selectedMember) return [selectedMember];
-    if (searchQuery.trim().length >= 3) return searchResults;
+    if (roleFilter !== "all" || searchQuery.trim().length >= 3) return searchResults;
     return data ?? [];
-  }, [selectedMember, searchQuery, searchResults, data]);
+  }, [selectedMember, roleFilter, searchQuery, searchResults, data]);
   const [phone, setPhone] = useState("");
   const [cep, setCep] = useState("");
   const [address, setAddress] = useState("");
@@ -312,83 +331,118 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
       )}
 
       <div className="grid content-start gap-3 min-w-0">
-        {/* Caixa de pesquisa de membros (ativa a partir de 3 caracteres) */}
+        {/* Caixa de pesquisa e filtro de função dos membros */}
         {!common && (data ?? []).length > 0 && (
-          <div className="relative">
-            <div className="relative flex items-center">
-              <Search className="absolute left-3 size-4 text-muted-foreground pointer-events-none" />
-              <Input
-                type="text"
-                placeholder="Pesquisar membro (mínimo 3 caracteres)..."
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setSelectedMember(null);
-                  setIsDropdownOpen(true);
-                }}
-                onFocus={() => setIsDropdownOpen(true)}
-                className="pl-9 pr-9 bg-surface-card"
-              />
-              {searchQuery && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-1 size-7 text-muted-foreground hover:text-foreground"
-                  onClick={() => {
-                    setSearchQuery("");
-                    setSelectedMember(null);
-                    setIsDropdownOpen(false);
-                  }}
-                >
-                  <X className="size-3.5" />
-                </Button>
-              )}
-            </div>
+          <div className="space-y-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              {/* Caixa de pesquisa (busca a partir de 3 caracteres) */}
+              <div className="relative flex-1">
+                <div className="relative flex items-center">
+                  <Search className="absolute left-3 size-4 text-muted-foreground pointer-events-none" />
+                  <Input
+                    type="text"
+                    placeholder="Pesquisar membro (mínimo 3 caracteres)..."
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setSelectedMember(null);
+                      setIsDropdownOpen(true);
+                    }}
+                    onFocus={() => setIsDropdownOpen(true)}
+                    className="pl-9 pr-9 bg-surface-card"
+                  />
+                  {searchQuery && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-1 size-7 text-muted-foreground hover:text-foreground"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setSelectedMember(null);
+                        setIsDropdownOpen(false);
+                      }}
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
 
-            {/* Dropdown com os nomes para seleção a partir de 3 caracteres */}
-            {isDropdownOpen && searchQuery.trim().length >= 3 && (
-              <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-lg">
-                {searchResults.length === 0 ? (
-                  <p className="p-3 text-center text-xs text-muted-foreground">
-                    Nenhum membro encontrado com &quot;{searchQuery}&quot;
-                  </p>
-                ) : (
-                  <ul className="space-y-0.5">
-                    {searchResults.map((m) => (
-                      <li
-                        key={m.id}
-                        onClick={() => {
-                          setSelectedMember(m);
-                          setSearchQuery(m.full_name);
-                          setIsDropdownOpen(false);
-                        }}
-                        className="flex cursor-pointer items-center justify-between rounded-sm px-3 py-2 text-sm hover:bg-muted transition-colors"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-foreground">{m.full_name}</p>
-                          <p className="truncate text-xs text-muted-foreground">{m.role_title}</p>
-                        </div>
-                        <span className="text-xs text-primary font-medium shrink-0 ml-2">Selecionar</span>
-                      </li>
-                    ))}
-                  </ul>
+                {/* Dropdown com os nomes para seleção a partir de 3 caracteres */}
+                {isDropdownOpen && searchQuery.trim().length >= 3 && (
+                  <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-lg">
+                    {searchResults.length === 0 ? (
+                      <p className="p-3 text-center text-xs text-muted-foreground">
+                        Nenhum membro encontrado com &quot;{searchQuery}&quot;
+                      </p>
+                    ) : (
+                      <ul className="space-y-0.5">
+                        {searchResults.map((m) => (
+                          <li
+                            key={m.id}
+                            onClick={() => {
+                              setSelectedMember(m);
+                              setSearchQuery(m.full_name);
+                              setIsDropdownOpen(false);
+                            }}
+                            className="flex cursor-pointer items-center justify-between rounded-sm px-3 py-2 text-sm hover:bg-muted transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-foreground">{m.full_name}</p>
+                              <p className="truncate text-xs text-muted-foreground">{m.role_title}</p>
+                            </div>
+                            <span className="text-xs text-primary font-medium shrink-0 ml-2">Selecionar</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
 
-            {selectedMember && (
-              <div className="mt-2 flex items-center justify-between rounded-md bg-primary/10 px-3 py-1.5 text-xs text-primary">
-                <span>Membro selecionado: <strong>{selectedMember.full_name}</strong></span>
+              {/* Caixa de seleção para filtrar por função */}
+              <div className="w-full sm:w-48 shrink-0">
+                <Select
+                  value={roleFilter}
+                  onValueChange={(val) => {
+                    setRoleFilter(val);
+                    setSelectedMember(null);
+                  }}
+                >
+                  <SelectTrigger className="bg-surface-card w-full">
+                    <SelectValue placeholder="Todas as funções" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas as funções</SelectItem>
+                    {availableRoles.map((role) => (
+                      <SelectItem key={role} value={role}>
+                        {role}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {(selectedMember || roleFilter !== "all") && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-primary/10 px-3 py-1.5 text-xs text-primary">
+                <span>
+                  {selectedMember ? (
+                    <>Membro selecionado: <strong>{selectedMember.full_name}</strong></>
+                  ) : (
+                    <>Filtrando por função: <strong>{roleFilter}</strong> ({displayedMembers.length} {displayedMembers.length === 1 ? "membro" : "membros"})</>
+                  )}
+                </span>
                 <button
                   type="button"
                   className="font-medium underline hover:text-primary/80 cursor-pointer"
                   onClick={() => {
                     setSelectedMember(null);
+                    setRoleFilter("all");
                     setSearchQuery("");
                   }}
                 >
-                  Ver todos
+                  Limpar filtros (ver todos)
                 </button>
               </div>
             )}
