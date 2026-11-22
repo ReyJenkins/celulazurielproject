@@ -111,7 +111,44 @@ export const getMeetingAttendance = createServerFn({ method: "POST" })
       }
       throw new Error(error.message);
     }
-    return (records ?? []) as CellAttendance[];
+
+    const attendanceList = (records ?? []) as CellAttendance[];
+
+    // Garantir que todos os membros ativos cadastrados existam na chamada deste encontro
+    try {
+      const { data: allMembers } = await context.supabase
+        .from("members")
+        .select("id");
+
+      if (allMembers && allMembers.length > 0) {
+        const existingMemberIds = new Set(
+          attendanceList.filter((a) => !a.is_visitor && a.member_id).map((a) => a.member_id!)
+        );
+        const missing = allMembers.filter((m: { id: string }) => !existingMemberIds.has(m.id));
+
+        if (missing.length > 0) {
+          const newRows = missing.map((m: { id: string }) => ({
+            meeting_id: data.meetingId,
+            member_id: m.id,
+            present: false,
+            is_visitor: false,
+          }));
+
+          const { data: inserted } = await context.supabase
+            .from("cell_attendance" as never)
+            .insert(newRows as never)
+            .select("id, meeting_id, member_id, present, is_visitor, visitor_name, created_at");
+
+          if (inserted) {
+            attendanceList.push(...(inserted as unknown as CellAttendance[]));
+          }
+        }
+      }
+    } catch {
+      // Prossegue normalmente com a lista existente caso a verificação falhe
+    }
+
+    return attendanceList;
   });
 
 export const toggleAttendance = createServerFn({ method: "POST" })
@@ -119,7 +156,9 @@ export const toggleAttendance = createServerFn({ method: "POST" })
   .inputValidator(
     z
       .object({
-        attendanceId: z.string().uuid(),
+        attendanceId: z.string().uuid().optional(),
+        meetingId: z.string().uuid().optional(),
+        memberId: z.string().uuid().optional(),
         present: z.boolean(),
       })
       .strict()
@@ -130,13 +169,45 @@ export const toggleAttendance = createServerFn({ method: "POST" })
       throw new Error("Sem permissão para registrar presença");
     }
 
-    const { error } = await context.supabase
-      .from("cell_attendance" as never)
-      .update({ present: data.present } as never)
-      .eq("id", data.attendanceId);
+    if (data.attendanceId) {
+      const { error } = await context.supabase
+        .from("cell_attendance" as never)
+        .update({ present: data.present } as never)
+        .eq("id", data.attendanceId);
 
-    if (error) throw new Error(error.message);
-    return { ok: true };
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
+
+    if (data.meetingId && data.memberId) {
+      const { data: existing } = await context.supabase
+        .from("cell_attendance" as never)
+        .select("id")
+        .eq("meeting_id", data.meetingId)
+        .eq("member_id", data.memberId)
+        .maybeSingle();
+
+      if ((existing as { id?: string } | null)?.id) {
+        const { error } = await context.supabase
+          .from("cell_attendance" as never)
+          .update({ present: data.present } as never)
+          .eq("id", (existing as { id: string }).id);
+        if (error) throw new Error(error.message);
+      } else {
+        const { error } = await context.supabase
+          .from("cell_attendance" as never)
+          .insert({
+            meeting_id: data.meetingId,
+            member_id: data.memberId,
+            present: data.present,
+            is_visitor: false,
+          } as never);
+        if (error) throw new Error(error.message);
+      }
+      return { ok: true };
+    }
+
+    throw new Error("ID de presença não informado");
   });
 
 export const addVisitorAttendance = createServerFn({ method: "POST" })

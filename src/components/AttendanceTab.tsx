@@ -31,6 +31,7 @@ import {
   deleteMeeting,
   getPeriodReport,
 } from "@/lib/attendance.functions";
+import { listAreaMembers } from "@/lib/members.functions";
 import type { CellMeeting, CellAttendance, MeetingType } from "@/lib/attendance.types";
 import type { AdminMember } from "@/lib/cell-data";
 import { ConfirmAction } from "@/components/ConfirmAction";
@@ -52,6 +53,18 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
   const deleteRecordFn = useServerFn(deleteAttendanceRecord);
   const deleteMeetingFn = useServerFn(deleteMeeting);
   const getPeriodReportFn = useServerFn(getPeriodReport);
+  const listMembersFn = useServerFn(listAreaMembers);
+
+  const { data: areaMembersData = [] } = useQuery({
+    queryKey: ["members-area"],
+    queryFn: () => listMembersFn(),
+    enabled: !members || members.length === 0,
+  });
+
+  const allRegisteredMembers = useMemo(() => {
+    if (members && members.length > 0) return members;
+    return areaMembersData;
+  }, [members, areaMembersData]);
 
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
   const [showNewMeeting, setShowNewMeeting] = useState(false);
@@ -135,12 +148,47 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
 
   // Map member names to attendance
   const memberMap = useMemo(() => {
-    return new Map(members.map((m) => [m.id, m]));
-  }, [members]);
+    return new Map(allRegisteredMembers.map((m) => [m.id, m]));
+  }, [allRegisteredMembers]);
 
+  // Lista com TODOS os membros cadastrados para que o líder possa marcar presença
   const memberAttendance = useMemo(() => {
-    return attendanceRecords.filter((a) => !a.is_visitor);
-  }, [attendanceRecords]);
+    const recordsMap = new Map(
+      attendanceRecords
+        .filter((a) => !a.is_visitor && a.member_id)
+        .map((a) => [a.member_id!, a])
+    );
+
+    const list: Array<CellAttendance & { member_id: string }> = [];
+
+    // Primeiro, inclui todos os membros cadastrados na célula
+    for (const m of allRegisteredMembers) {
+      const existing = recordsMap.get(m.id);
+      if (existing) {
+        list.push(existing as CellAttendance & { member_id: string });
+        recordsMap.delete(m.id);
+      } else {
+        list.push({
+          id: `virtual-${m.id}`,
+          meeting_id: activeMeetingId ?? "",
+          member_id: m.id,
+          present: false,
+          is_visitor: false,
+          visitor_name: null,
+          created_at: new Date().toISOString(),
+        });
+      }
+    }
+
+    // Inclui eventuais registros de presença de membros não listados atualmente
+    for (const remaining of recordsMap.values()) {
+      if (remaining.member_id) {
+        list.push(remaining as CellAttendance & { member_id: string });
+      }
+    }
+
+    return list;
+  }, [attendanceRecords, allRegisteredMembers, activeMeetingId]);
 
   const visitorsAttendance = useMemo(() => {
     return attendanceRecords.filter((a) => a.is_visitor);
@@ -199,13 +247,23 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
     });
   };
 
-  const handleToggle = (record: CellAttendance) => {
-    toggleMutation.mutate({
-      data: {
-        attendanceId: record.id,
-        present: !record.present,
-      },
-    });
+  const handleToggle = (record: CellAttendance & { member_id?: string }) => {
+    if (record.id && !record.id.startsWith("virtual-")) {
+      toggleMutation.mutate({
+        data: {
+          attendanceId: record.id,
+          present: !record.present,
+        },
+      });
+    } else if (activeMeetingId && record.member_id) {
+      toggleMutation.mutate({
+        data: {
+          meetingId: activeMeetingId,
+          memberId: record.member_id,
+          present: !record.present,
+        },
+      });
+    }
   };
 
   const handleAddVisitor = (e: React.FormEvent) => {
@@ -314,8 +372,7 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
         return `"${str}"`;
       };
 
-      let csv = "\uFEFF";
-      csv += "sep=;\r\n";
+      let csv = "";
       csv += `${escapeCsv("RELATÓRIO DE FREQUÊNCIA - CÉLULA ZURIEL (IGREJA VIDEIRA)")}\r\n`;
       csv += `${escapeCsv("Período:")};${escapeCsv(data.periodLabel)}\r\n`;
       csv += `${escapeCsv("Data de Emissão:")};${escapeCsv(new Date().toLocaleString("pt-BR"))}\r\n\r\n`;
@@ -369,13 +426,33 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
       for (const m of data.meetings) {
         const datePt = m.date.split("-").reverse().join("/");
         const type = m.meeting_type ?? "Célula de Sábado";
-        const memberAtt = (m.cell_attendance ?? []).filter((a) => !a.is_visitor);
+        const attRecords = m.cell_attendance ?? [];
+        const attByMemberId = new Map(
+          attRecords.filter((a) => !a.is_visitor && a.member_id).map((a) => [a.member_id!, a])
+        );
 
-        for (const att of memberAtt) {
-          const mem = att.member_id ? memberMap.get(att.member_id) : null;
-          const name = mem?.full_name ?? "Membro";
-          const role = mem?.role_title ?? "Membro";
-          const status = att.present ? "PRESENTE" : "AUSENTE";
+        // Lista todos os membros cadastrados na chamada detalhada do relatório
+        for (const mem of allRegisteredMembers) {
+          const att = attByMemberId.get(mem.id);
+          const name = mem.full_name || "Membro";
+          const role = mem.role_title || "Membro";
+          const status = att?.present ? "PRESENTE" : "AUSENTE";
+          csv += [
+            escapeCsv(datePt),
+            escapeCsv(type),
+            escapeCsv(name),
+            escapeCsv(role),
+            escapeCsv(status),
+          ].join(";") + "\r\n";
+          attByMemberId.delete(mem.id);
+        }
+
+        // Outros participantes caso existam
+        for (const extraAtt of attByMemberId.values()) {
+          const mem = extraAtt.member_id ? memberMap.get(extraAtt.member_id) : null;
+          const name = mem?.full_name || "Membro";
+          const role = mem?.role_title || "Membro";
+          const status = extraAtt.present ? "PRESENTE" : "AUSENTE";
           csv += [
             escapeCsv(datePt),
             escapeCsv(type),
@@ -409,7 +486,7 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
         }
       }
 
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
