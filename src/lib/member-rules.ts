@@ -3,8 +3,18 @@ import { z } from "zod";
 export const requestFields = {
   full_name: "Nome completo", phone: "Telefone", address: "Endereço", bio: "Bio", birth_date: "Nascimento",
 } as const;
-const nullableText = z.string().trim().max(4000).nullable();
-const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => !Number.isNaN(Date.parse(v)), "Data inválida").nullable();
+const nullableText = z.preprocess(
+  (v) => (v === "" || v === undefined ? null : v),
+  z.string().trim().max(4000).nullable()
+);
+const date = z.preprocess(
+  (v) => (v === "" || v === undefined ? null : typeof v === "string" ? v.slice(0, 10) : v),
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((v) => !Number.isNaN(Date.parse(v)), "Data inválida")
+    .nullable()
+);
 export const memberPatchSchema = z.object({
   full_name: z.string().trim().min(1).max(200), role_title: z.string().trim().min(1).max(200),
   phone: nullableText, address: nullableText, bio: nullableText, birth_date: date,

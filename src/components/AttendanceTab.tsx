@@ -308,31 +308,64 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
         return;
       }
 
-      let csv = "sep=;\r\n";
-      csv += "RELATÓRIO DE FREQUÊNCIA - CÉLULA ZURIEL (IGREJA VIDEIRA)\r\n";
-      csv += `Período:;${data.periodLabel}\r\n`;
-      csv += `Data de Emissão:;${new Date().toLocaleString("pt-BR")}\r\n\r\n`;
+      const escapeCsv = (val: unknown): string => {
+        if (val == null) return '""';
+        const str = String(val).replace(/"/g, '""');
+        return `"${str}"`;
+      };
 
-      csv += "RESUMO GERAL\r\n";
-      csv += `Total de Encontros Realizados:;${data.totalMeetings}\r\n`;
-      csv += `Total de Presenças (Membros + Visitantes):;${data.totalPresent}\r\n`;
-      csv += `Total de Faltas (Membros):;${data.totalAbsent}\r\n`;
-      csv += `Total de Visitantes:;${data.totalVisitors}\r\n\r\n`;
+      let csv = "\uFEFF";
+      csv += "sep=;\r\n";
+      csv += `${escapeCsv("RELATÓRIO DE FREQUÊNCIA - CÉLULA ZURIEL (IGREJA VIDEIRA)")}\r\n`;
+      csv += `${escapeCsv("Período:")};${escapeCsv(data.periodLabel)}\r\n`;
+      csv += `${escapeCsv("Data de Emissão:")};${escapeCsv(new Date().toLocaleString("pt-BR"))}\r\n\r\n`;
 
-      csv += "LISTAGEM DOS ENCONTROS\r\n";
-      csv += "Data;Tipo de Encontro;Tema / Descrição;Local;Presentes;Faltas;Visitantes;Observações\r\n";
+      csv += `${escapeCsv("RESUMO GERAL")}\r\n`;
+      csv += `${escapeCsv("Total de Encontros Realizados:")};${data.totalMeetings}\r\n`;
+      csv += `${escapeCsv("Total de Presenças (Membros + Visitantes):")};${data.totalPresent}\r\n`;
+      csv += `${escapeCsv("Total de Faltas (Membros):")};${data.totalAbsent}\r\n`;
+      csv += `${escapeCsv("Total de Visitantes:")};${data.totalVisitors}\r\n\r\n`;
+
+      csv += `${escapeCsv("LISTAGEM DOS ENCONTROS")}\r\n`;
+      csv += [
+        escapeCsv("Data"),
+        escapeCsv("Tipo de Encontro"),
+        escapeCsv("Tema / Descrição"),
+        escapeCsv("Local"),
+        escapeCsv("Presentes"),
+        escapeCsv("Faltas"),
+        escapeCsv("Visitantes"),
+        escapeCsv("Observações"),
+      ].join(";") + "\r\n";
+
       for (const m of data.meetings) {
         const datePt = m.date.split("-").reverse().join("/");
         const type = m.meeting_type ?? "Célula de Sábado";
-        const topic = (m.topic ?? "").replace(/"/g, '""');
-        const loc = (m.location ?? "").replace(/"/g, '""');
-        const notes = (m.notes ?? "").replace(/"/g, '""');
-        csv += `"${datePt}";"${type}";"${topic}";"${loc}";${m.presentCount};${m.absentCount};${m.visitorCount};"${notes}"\r\n`;
+        const topic = m.topic ?? "";
+        const loc = m.location ?? "";
+        const notes = m.notes ?? "";
+        csv += [
+          escapeCsv(datePt),
+          escapeCsv(type),
+          escapeCsv(topic),
+          escapeCsv(loc),
+          m.presentCount,
+          m.absentCount,
+          m.visitorCount,
+          escapeCsv(notes),
+        ].join(";") + "\r\n";
       }
       csv += "\r\n";
 
-      csv += "CHAMADA DETALHADA POR MEMBRO\r\n";
-      csv += "Data do Encontro;Tipo de Encontro;Nome do Membro;Função;Presença\r\n";
+      csv += `${escapeCsv("CHAMADA DETALHADA POR MEMBRO")}\r\n`;
+      csv += [
+        escapeCsv("Data do Encontro"),
+        escapeCsv("Tipo de Encontro"),
+        escapeCsv("Nome do Membro"),
+        escapeCsv("Função"),
+        escapeCsv("Presença"),
+      ].join(";") + "\r\n";
+
       for (const m of data.meetings) {
         const datePt = m.date.split("-").reverse().join("/");
         const type = m.meeting_type ?? "Célula de Sábado";
@@ -340,28 +373,43 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
 
         for (const att of memberAtt) {
           const mem = att.member_id ? memberMap.get(att.member_id) : null;
-          const name = (mem?.full_name ?? "Membro").replace(/"/g, '""');
-          const role = (mem?.role_title ?? "Membro").replace(/"/g, '""');
+          const name = mem?.full_name ?? "Membro";
+          const role = mem?.role_title ?? "Membro";
           const status = att.present ? "PRESENTE" : "AUSENTE";
-          csv += `"${datePt}";"${type}";"${name}";"${role}";"${status}"\r\n`;
+          csv += [
+            escapeCsv(datePt),
+            escapeCsv(type),
+            escapeCsv(name),
+            escapeCsv(role),
+            escapeCsv(status),
+          ].join(";") + "\r\n";
         }
       }
       csv += "\r\n";
 
-      csv += "VISITANTES REGISTRADOS\r\n";
-      csv += "Data do Encontro;Tipo de Encontro;Nome do Visitante\r\n";
+      csv += `${escapeCsv("VISITANTES REGISTRADOS")}\r\n`;
+      csv += [
+        escapeCsv("Data do Encontro"),
+        escapeCsv("Tipo de Encontro"),
+        escapeCsv("Nome do Visitante"),
+      ].join(";") + "\r\n";
+
       for (const m of data.meetings) {
         const datePt = m.date.split("-").reverse().join("/");
         const type = m.meeting_type ?? "Célula de Sábado";
         const visAtt = (m.cell_attendance ?? []).filter((a) => a.is_visitor);
 
         for (const vis of visAtt) {
-          const name = (vis.visitor_name ?? "Visitante").replace(/"/g, '""');
-          csv += `"${datePt}";"${type}";"${name}"\r\n`;
+          const name = vis.visitor_name ?? "Visitante";
+          csv += [
+            escapeCsv(datePt),
+            escapeCsv(type),
+            escapeCsv(name),
+          ].join(";") + "\r\n";
         }
       }
 
-      const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

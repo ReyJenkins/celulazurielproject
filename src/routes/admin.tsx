@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2, Tv, UserPlus } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,6 @@ import { resetPasswordWithPin } from "@/lib/pin-reset.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { eventsQuery, formatDateTimePt, galleryQuery, type AdminMember } from "@/lib/cell-data";
 import { EditMemberDialog, RequestMemberDialog, RegisterMemberDialog } from "@/components/MemberDialogs";
-import { ApprovalsPanel } from "@/routes/aprovacoes";
 import { getPinState, listAreaMembers } from "@/lib/members.functions";
 import { memberPermissions, showPinCreation } from "@/lib/member-rules";
 import { ConfirmAction } from "@/components/ConfirmAction";
@@ -25,7 +24,6 @@ import { AttendanceTab } from "@/components/AttendanceTab";
 import { StoragePhoto } from "@/components/StoragePhoto";
 import type { CellEvent, GalleryPhoto } from "@/lib/cell-data";
 import { fetchAddressByCep, formatCep, formatPhone, geocodeAddress, DEFAULT_COORDINATES } from "@/lib/geo";
-import { UserPlus } from "lucide-react";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -543,13 +541,20 @@ function AdminPage() {
                 <TabsTrigger value="frequencia">Frequência</TabsTrigger>
                 <TabsTrigger value="eventos">Eventos</TabsTrigger>
                 <TabsTrigger value="fotos">Fotos</TabsTrigger>
-                {permissions.approvals && <TabsTrigger value="aprovacoes">Aprovações</TabsTrigger>}
+                <a
+                  href="https://kingstudio-gamma.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background cursor-pointer transition-all hover:bg-background/80 hover:text-foreground text-muted-foreground gap-1.5"
+                >
+                  <Tv className="size-4" />
+                  Projetor
+                </a>
               </TabsList>
               <TabsContent value="membros" className="mt-6"><MembersTab key={user.id} isMaster={isMaster} userId={user.id} /></TabsContent>
               <TabsContent value="frequencia" className="mt-6"><AttendanceTab isMaster={isMaster} members={areaMembers ?? []} /></TabsContent>
               <TabsContent value="eventos" className="mt-6"><EventsTab isMaster={isMaster} /></TabsContent>
               <TabsContent value="fotos" className="mt-6"><PhotosTab isMaster={isMaster} /></TabsContent>
-              {permissions.approvals && <TabsContent value="aprovacoes" className="mt-6"><ApprovalsPanel userId={user.id} /></TabsContent>}
             </Tabs>
             <PinCard userId={user.id} />
           </>

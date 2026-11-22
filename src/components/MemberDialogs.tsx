@@ -27,8 +27,8 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
   const [cep, setCep] = useState("");
   const [address, setAddress] = useState(member.address ?? "");
   const [coords, setCoords] = useState<{ latitude: number | null; longitude: number | null }>({
-    latitude: member.latitude ?? DEFAULT_COORDINATES.latitude,
-    longitude: member.longitude ?? DEFAULT_COORDINATES.longitude,
+    latitude: member.latitude ?? null,
+    longitude: member.longitude ?? null,
   });
   const [busyGeocoding, setBusyGeocoding] = useState(false);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -72,13 +72,41 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
   });
 
   const mutation = useMutation({
-    mutationFn: edit, onSuccess: (updated) => {
-      qc.setQueryData<AdminMember[]>(["members-area", userId], (old) => old?.map((m) => m.id === updated.id ? updated : m));
+    mutationFn: async (payload: { id: string; patch: any; user_id?: string | null }) => {
+      const updateData =
+        payload.user_id !== undefined
+          ? { ...payload.patch, user_id: payload.user_id }
+          : payload.patch;
+
+      const { data: updated, error } = await supabase
+        .from("members")
+        .update(updateData)
+        .eq("id", payload.id)
+        .select(
+          "id, full_name, role_title, photo_url, bio, birth_date, latitude, longitude, phone, address, show_on_map, user_id"
+        )
+        .single();
+
+      if (error) {
+        try {
+          return await edit({ data: payload });
+        } catch {
+          throw new Error(error.message || "Erro ao atualizar membro no Supabase");
+        }
+      }
+      return updated as AdminMember;
+    },
+    onSuccess: (updated) => {
+      qc.setQueryData<AdminMember[]>(["members-area", userId], (old) =>
+        old?.map((m) => (m.id === updated.id ? updated : m))
+      );
       void qc.invalidateQueries({ queryKey: ["members-area"] });
       void qc.invalidateQueries({ queryKey: ["members-admin"] });
       void qc.invalidateQueries({ queryKey: ["members-public"] });
-      toast.success("Membro atualizado"); onClose();
-    }, onError: (e) => toast.error(e.message)
+      toast.success("Membro atualizado");
+      onClose();
+    },
+    onError: (e) => toast.error(e.message),
   });
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -86,17 +114,22 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
     const fd = new FormData(e.currentTarget);
     const text = (key: string) => String(fd.get(key) ?? "").trim() || null;
 
-    let lat = coords.latitude;
-    let lng = coords.longitude;
+    const latStr = text("latitude");
+    const lngStr = text("longitude");
+    let lat = latStr !== null ? Number(latStr) : coords.latitude;
+    let lng = lngStr !== null ? Number(lngStr) : coords.longitude;
+    if (lat !== null && isNaN(lat)) lat = null;
+    if (lng !== null && isNaN(lng)) lng = null;
+
     if (address && address.trim()) {
-      if (lat == null || lng == null || (lat === DEFAULT_COORDINATES.latitude && lng === DEFAULT_COORDINATES.longitude)) {
+      if (lat == null || lng == null) {
         const g = await geocodeAddress(address, cep);
         lat = g.latitude;
         lng = g.longitude;
       }
     }
 
-    let finalPhotoUrl = currentPhotoUrl;
+    let finalPhotoUrl = currentPhotoUrl ? currentPhotoUrl.trim() : null;
     if (photoFile && photoFile.size > 0) {
       setUploadingPhoto(true);
       try {
@@ -112,14 +145,15 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
       setUploadingPhoto(false);
     }
 
+    const birthDateVal = text("birth_date");
     const parsed = editMemberSchema.safeParse({
       id: member.id,
       patch: {
-        full_name: text("full_name"),
-        role_title: text("role_title"),
-        birth_date: text("birth_date"),
+        full_name: text("full_name") ?? member.full_name,
+        role_title: text("role_title") ?? member.role_title ?? "Membro",
+        birth_date: birthDateVal ? birthDateVal.slice(0, 10) : null,
         phone: phone ? formatPhone(phone) : null,
-        address: address || null,
+        address: address.trim() || null,
         bio: text("bio"),
         photo_url: finalPhotoUrl,
         latitude: lat,
@@ -129,14 +163,14 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
       ...(isMaster ? { user_id: account === "none" ? null : account } : {})
     });
     if (!parsed.success) { toast.error(parsed.error.issues[0]?.message ?? "Revise os dados"); return; }
-    mutation.mutate({ data: parsed.data });
+    mutation.mutate(parsed.data);
   };
 
   return <Dialog open onOpenChange={(open) => { if (!open && !mutation.isPending && !uploadingPhoto) onClose(); }}><DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto" aria-describedby={undefined}>
     <DialogHeader><DialogTitle>Editar membro</DialogTitle></DialogHeader>
     <form onSubmit={submit} className="grid gap-3">
       <Field label="Nome completo"><Input name="full_name" defaultValue={member.full_name} required /></Field>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Field label="Função"><Input name="role_title" defaultValue={member.role_title} required /></Field><Field label="Nascimento"><Input name="birth_date" type="date" defaultValue={member.birth_date ?? ""} /></Field></div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"><Field label="Função"><Input name="role_title" defaultValue={member.role_title} required /></Field><Field label="Nascimento"><Input name="birth_date" type="date" defaultValue={member.birth_date ? member.birth_date.slice(0, 10) : ""} /></Field></div>
       <Field label="Telefone"><Input name="phone" value={phone} onChange={(e) => setPhone(formatPhone(e.target.value))} placeholder="(11) 99999-9999" /></Field>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Buscar CEP"><Input value={cep} onChange={(e) => void handleCepChange(e.target.value)} placeholder="00000-000" disabled={busyGeocoding} /></Field>
@@ -151,6 +185,38 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
             />
           </Field>
         </div>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Latitude">
+          <Input
+            name="latitude"
+            type="number"
+            step="any"
+            value={coords.latitude ?? ""}
+            onChange={(e) =>
+              setCoords((prev) => ({
+                ...prev,
+                latitude: e.target.value === "" ? null : Number(e.target.value),
+              }))
+            }
+            placeholder="-23.6700"
+          />
+        </Field>
+        <Field label="Longitude">
+          <Input
+            name="longitude"
+            type="number"
+            step="any"
+            value={coords.longitude ?? ""}
+            onChange={(e) =>
+              setCoords((prev) => ({
+                ...prev,
+                longitude: e.target.value === "" ? null : Number(e.target.value),
+              }))
+            }
+            placeholder="-46.6900"
+          />
+        </Field>
       </div>
       <Field label="Bio"><Textarea name="bio" defaultValue={member.bio ?? ""} /></Field>
 
