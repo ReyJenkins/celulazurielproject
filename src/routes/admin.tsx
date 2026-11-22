@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useState, useMemo, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Pencil, Trash2, Tv, UserPlus } from "lucide-react";
+import { Pencil, Search, Trash2, Tv, UserPlus, X } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -151,7 +151,25 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Form state for new member
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedMember, setSelectedMember] = useState<AdminMember | null>(null);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (q.length < 3) return [];
+    return (data ?? []).filter((m) => {
+      const name = (m.full_name ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const role = (m.role_title ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      return name.includes(q) || role.includes(q);
+    });
+  }, [data, searchQuery]);
+
+  const displayedMembers = useMemo(() => {
+    if (selectedMember) return [selectedMember];
+    if (searchQuery.trim().length >= 3) return searchResults;
+    return data ?? [];
+  }, [selectedMember, searchQuery, searchResults, data]);
   const [phone, setPhone] = useState("");
   const [cep, setCep] = useState("");
   const [address, setAddress] = useState("");
@@ -293,67 +311,157 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
         </form>
       )}
 
-      <ul className="grid content-start gap-2 min-w-0">
-        {isPending && <li className="text-sm text-muted-foreground">Carregando membros...</li>}
-        {isError && (
-          <li>
-            <p className="text-sm text-destructive">Não foi possível carregar os membros.</p>
-            <Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button>
-          </li>
-        )}
-        {data?.length === 0 && (
-          <li className="text-sm text-muted-foreground">
-            {common ? (
-              <div className="surface-card p-6 text-center space-y-4">
-                <p>Nenhum cadastro de membro vinculado à sua conta no momento.</p>
-                <Button onClick={() => setShowRegisterDialog(true)}>
-                  <UserPlus className="mr-2 size-4" /> Cadastrar meus dados para aprovação do líder
+      <div className="grid content-start gap-3 min-w-0">
+        {/* Caixa de pesquisa de membros (ativa a partir de 3 caracteres) */}
+        {!common && (data ?? []).length > 0 && (
+          <div className="relative">
+            <div className="relative flex items-center">
+              <Search className="absolute left-3 size-4 text-muted-foreground pointer-events-none" />
+              <Input
+                type="text"
+                placeholder="Pesquisar membro (mínimo 3 caracteres)..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSelectedMember(null);
+                  setIsDropdownOpen(true);
+                }}
+                onFocus={() => setIsDropdownOpen(true)}
+                className="pl-9 pr-9 bg-surface-card"
+              />
+              {searchQuery && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-1 size-7 text-muted-foreground hover:text-foreground"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSelectedMember(null);
+                    setIsDropdownOpen(false);
+                  }}
+                >
+                  <X className="size-3.5" />
                 </Button>
-              </div>
-            ) : (
-              "Nenhum membro cadastrado."
-            )}
-          </li>
-        )}
-        {(data ?? []).map((m) => (
-          <li key={m.id} className={common ? "surface-card grid gap-3 p-3" : "surface-card flex items-center justify-between gap-3 p-3"}>
-            <div className="min-w-0">
-              <p className="truncate font-medium">{m.full_name}</p>
-              <p className={common ? "break-words text-sm text-muted-foreground" : "truncate text-xs text-muted-foreground"}>
-                {m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}
-              </p>
+              )}
             </div>
-            {common ? (
-              <Button variant="outline" onClick={() => setRequesting(m)}>Solicitar Alteração</Button>
-            ) : (
-              <div className="flex shrink-0 gap-1">
-                <Button size="icon" variant="ghost" aria-label={`Editar ${m.full_name}`} title="Editar membro" onClick={() => setEditing(m)}>
-                  <Pencil className="size-4" />
-                </Button>
-                <Button size="icon" variant="ghost" aria-label="Remover" title="Excluir membro" onClick={() => setRemoving(m.id)}>
-                  <Trash2 className="size-4" />
-                </Button>
+
+            {/* Dropdown com os nomes para seleção a partir de 3 caracteres */}
+            {isDropdownOpen && searchQuery.trim().length >= 3 && (
+              <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-lg">
+                {searchResults.length === 0 ? (
+                  <p className="p-3 text-center text-xs text-muted-foreground">
+                    Nenhum membro encontrado com &quot;{searchQuery}&quot;
+                  </p>
+                ) : (
+                  <ul className="space-y-0.5">
+                    {searchResults.map((m) => (
+                      <li
+                        key={m.id}
+                        onClick={() => {
+                          setSelectedMember(m);
+                          setSearchQuery(m.full_name);
+                          setIsDropdownOpen(false);
+                        }}
+                        className="flex cursor-pointer items-center justify-between rounded-sm px-3 py-2 text-sm hover:bg-muted transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-foreground">{m.full_name}</p>
+                          <p className="truncate text-xs text-muted-foreground">{m.role_title}</p>
+                        </div>
+                        <span className="text-xs text-primary font-medium shrink-0 ml-2">Selecionar</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
-            {common && (
-              <dl className="col-span-full grid gap-2 text-sm">
-                {[
-                  ["Nascimento", m.birth_date],
-                  ["Bio", m.bio],
-                  ["Latitude", m.latitude],
-                  ["Longitude", m.longitude],
-                  ["Mostrar no mapa", m.show_on_map ? "Sim" : "Não"],
-                ].map(([label, value]) => (
-                  <div key={String(label)}>
-                    <dt className="text-muted-foreground">{label}</dt>
-                    <dd className="break-words">{value ?? "—"}</dd>
-                  </div>
-                ))}
-              </dl>
+
+            {selectedMember && (
+              <div className="mt-2 flex items-center justify-between rounded-md bg-primary/10 px-3 py-1.5 text-xs text-primary">
+                <span>Membro selecionado: <strong>{selectedMember.full_name}</strong></span>
+                <button
+                  type="button"
+                  className="font-medium underline hover:text-primary/80 cursor-pointer"
+                  onClick={() => {
+                    setSelectedMember(null);
+                    setSearchQuery("");
+                  }}
+                >
+                  Ver todos
+                </button>
+              </div>
             )}
-          </li>
-        ))}
-      </ul>
+          </div>
+        )}
+
+        <ul className="grid content-start gap-2 min-w-0">
+          {isPending && <li className="text-sm text-muted-foreground">Carregando membros...</li>}
+          {isError && (
+            <li>
+              <p className="text-sm text-destructive">Não foi possível carregar os membros.</p>
+              <Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button>
+            </li>
+          )}
+          {data?.length === 0 && (
+            <li className="text-sm text-muted-foreground">
+              {common ? (
+                <div className="surface-card p-6 text-center space-y-4">
+                  <p>Nenhum cadastro de membro vinculado à sua conta no momento.</p>
+                  <Button onClick={() => setShowRegisterDialog(true)}>
+                    <UserPlus className="mr-2 size-4" /> Cadastrar meus dados para aprovação do líder
+                  </Button>
+                </div>
+              ) : (
+                "Nenhum membro cadastrado."
+              )}
+            </li>
+          )}
+          {data && data.length > 0 && searchQuery.trim().length >= 3 && displayedMembers.length === 0 && (
+            <li className="text-sm text-muted-foreground py-2 text-center">
+              Nenhum membro encontrado para o termo pesquisado.
+            </li>
+          )}
+          {displayedMembers.map((m) => (
+            <li key={m.id} className={common ? "surface-card grid gap-3 p-3" : "surface-card flex items-center justify-between gap-3 p-3"}>
+              <div className="min-w-0">
+                <p className="truncate font-medium">{m.full_name}</p>
+                <p className={common ? "break-words text-sm text-muted-foreground" : "truncate text-xs text-muted-foreground"}>
+                  {m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}
+                </p>
+              </div>
+              {common ? (
+                <Button variant="outline" onClick={() => setRequesting(m)}>Solicitar Alteração</Button>
+              ) : (
+                <div className="flex shrink-0 gap-1">
+                  <Button size="icon" variant="ghost" aria-label={`Editar ${m.full_name}`} title="Editar membro" onClick={() => setEditing(m)}>
+                    <Pencil className="size-4" />
+                  </Button>
+                  <Button size="icon" variant="ghost" aria-label="Remover" title="Excluir membro" onClick={() => setRemoving(m.id)}>
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              )}
+              {common && (
+                <dl className="col-span-full grid gap-2 text-sm">
+                  {[
+                    ["Nascimento", m.birth_date],
+                    ["Bio", m.bio],
+                    ["Latitude", m.latitude],
+                    ["Longitude", m.longitude],
+                    ["Mostrar no mapa", m.show_on_map ? "Sim" : "Não"],
+                  ].map(([label, value]) => (
+                    <div key={String(label)}>
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className="break-words">{value ?? "—"}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
 
       {editing && <EditMemberDialog member={editing} isMaster={isMaster} userId={userId} onClose={() => setEditing(null)} />}
       {requesting && <RequestMemberDialog member={requesting} onClose={() => setRequesting(null)} />}
