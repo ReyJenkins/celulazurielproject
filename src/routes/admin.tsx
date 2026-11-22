@@ -245,9 +245,9 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
   };
 
   return (
-    <div className={common ? "grid gap-8" : "grid gap-8 lg:grid-cols-2"}>
+    <div className={common ? "grid gap-8" : "grid gap-8 lg:grid-cols-[380px_1fr] items-start"}>
       {!common && (
-        <form onSubmit={submit} className="surface-card grid gap-3 p-5">
+        <form onSubmit={submit} className="surface-card grid gap-3 p-5 h-fit w-full">
           <h2 className="font-display text-xl">Novo membro</h2>
           <Field label="Nome completo"><Input name="full_name" required /></Field>
           <div className="grid grid-cols-2 gap-3">
@@ -293,7 +293,7 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
         </form>
       )}
 
-      <ul className="grid content-start gap-2">
+      <ul className="grid content-start gap-2 min-w-0">
         {isPending && <li className="text-sm text-muted-foreground">Carregando membros...</li>}
         {isError && (
           <li>
@@ -410,7 +410,7 @@ function EventsTab({ isMaster }: { isMaster: boolean }) {
         <Field label="Descrição"><Textarea name="description" rows={2} /></Field>
         <Button>Salvar</Button>
       </form>
-      <ul className="grid content-start gap-2">
+      <ul className="grid content-start gap-2 min-w-0">
         {(data ?? []).map((ev) => (
           <li key={ev.id} className="surface-card flex items-center justify-between gap-3 p-3">
             <div className="min-w-0">
@@ -474,7 +474,7 @@ function PhotosTab({ isMaster }: { isMaster: boolean }) {
         <Field label="Descrição"><Textarea name="description" rows={2} /></Field>
         <Button disabled={busy}>{busy ? "Enviando..." : "Enviar"}</Button>
       </form>
-      <ul className="grid content-start gap-2">
+      <ul className="grid content-start gap-2 min-w-0">
         {(data ?? []).map((p) => (
           <li key={p.id} className="surface-card flex items-center justify-between gap-3 p-3">
             <StoragePhoto value={p.image_url} alt={p.title ?? "Foto da célula"} className="size-14 shrink-0 rounded object-cover" />
