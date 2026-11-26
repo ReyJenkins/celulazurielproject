@@ -10,26 +10,37 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Cake } from "lucide-react";
 
 /** Cartão de aniversariante com tooltip interativo (idade, dia e parabéns). */
-export function BirthdayCard({ member }: { member: PublicMember }) {
+export function BirthdayCard({
+  member,
+  onPhotoClick,
+}: {
+  member: PublicMember;
+  onPhotoClick?: () => void;
+}) {
   if (!member.birth_date) return null;
   const day = birthdayDay(member.birth_date);
   const month = MONTHS_PT[Number(member.birth_date.split("-")[1]) - 1];
   const now = new Date();
-  const turning = ageOn(member.birth_date, new Date(now.getFullYear(), 11, 31)) ;
+  const turning = ageOn(member.birth_date, new Date(now.getFullYear(), 11, 31));
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="surface-card group w-full overflow-hidden p-0 text-left transition-shadow hover:shadow-[var(--shadow-lift)]"
+          onClick={() => {
+            if (member.photo_url && onPhotoClick) {
+              onPhotoClick();
+            }
+          }}
+          className={`surface-card group w-full overflow-hidden p-0 text-left transition-shadow hover:shadow-[var(--shadow-lift)] ${member.photo_url ? "cursor-pointer" : ""}`}
         >
           <div className="relative aspect-[4/3] overflow-hidden">
             <div className="absolute inset-0 gradient-vine opacity-90" />
             <StoragePhoto
               value={member.photo_url}
               alt={member.full_name}
-              className="absolute inset-0 size-full transition-transform duration-500 group-hover:scale-105"
+              className="absolute inset-0 size-full object-cover object-[50%_20%] transition-transform duration-500 group-hover:scale-105"
             />
             {!member.photo_url && (
               <div className="absolute inset-0 flex items-center justify-center">

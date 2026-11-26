@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Pencil, Search, Trash2, Tv, UserPlus, X } from "lucide-react";
+import { KeyRound, Pencil, Search, Trash2, Tv, UserPlus, X } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,8 @@ import { resetPasswordWithPin } from "@/lib/pin-reset.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { eventsQuery, formatDateTimePt, galleryQuery, type AdminMember } from "@/lib/cell-data";
 import { EditMemberDialog, RequestMemberDialog, RegisterMemberDialog } from "@/components/MemberDialogs";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
+import { FeedbackTab } from "@/components/FeedbackTab";
 import { getPinState, listAreaMembers } from "@/lib/members.functions";
 import { memberPermissions, showPinCreation } from "@/lib/member-rules";
 import { ConfirmAction } from "@/components/ConfirmAction";
@@ -655,6 +657,7 @@ function AdminPage() {
   const { user, profile, isLeader, isMaster, loading } = useLeader();
   const permissions = memberPermissions(profile?.papel ?? null, profile?.status_acesso === "Aprovado");
   const listArea = useServerFn(listAreaMembers);
+  const [showChangePassword, setShowChangePassword] = useState(false);
   const { data: areaMembers } = useQuery({
     queryKey: ["members-area", user?.id],
     enabled: isLeader && !!user?.id,
@@ -682,7 +685,12 @@ function AdminPage() {
             <div className="surface-card mx-auto max-w-md p-6 text-center">
               <h1 className="font-display text-2xl">Meus dados</h1>
               <p className="mt-1 text-sm text-muted-foreground">Área do Membro</p>
-              <Button className="mt-4" variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
+              <div className="mt-4 flex justify-center gap-2">
+                <Button variant="outline" onClick={() => setShowChangePassword(true)}>
+                  <KeyRound className="mr-1.5 size-4" /> Alterar Senha
+                </Button>
+                <Button variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
+              </div>
             </div>
             {permissions.request && <div className="mt-6"><MembersTab key={user.id} isMaster={false} userId={user.id} common /></div>}
             {permissions.request && <MyRequests userId={user.id} />}
@@ -690,12 +698,17 @@ function AdminPage() {
           </>
         ) : (
           <>
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <p className="eyebrow">Área do líder</p>
                 <h1 className="mt-1 font-display text-3xl">Gestão da célula</h1>
               </div>
-              <Button variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" onClick={() => setShowChangePassword(true)}>
+                  <KeyRound className="mr-1.5 size-4" /> Alterar Senha
+                </Button>
+                <Button variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
+              </div>
             </div>
             <Tabs defaultValue="membros" className="mt-8">
               <TabsList className="h-auto flex-wrap">
@@ -703,6 +716,7 @@ function AdminPage() {
                 <TabsTrigger value="frequencia">Frequência</TabsTrigger>
                 <TabsTrigger value="eventos">Eventos</TabsTrigger>
                 <TabsTrigger value="fotos">Fotos</TabsTrigger>
+                <TabsTrigger value="feedback">Fale com o Líder / Sugestões</TabsTrigger>
                 <a
                   href="https://kingstudio-gamma.vercel.app/"
                   target="_blank"
@@ -717,9 +731,13 @@ function AdminPage() {
               <TabsContent value="frequencia" className="mt-6"><AttendanceTab isMaster={isMaster} members={areaMembers ?? []} /></TabsContent>
               <TabsContent value="eventos" className="mt-6"><EventsTab isMaster={isMaster} /></TabsContent>
               <TabsContent value="fotos" className="mt-6"><PhotosTab isMaster={isMaster} /></TabsContent>
+              <TabsContent value="feedback" className="mt-6"><FeedbackTab user={user} profile={profile} /></TabsContent>
             </Tabs>
             <PinCard userId={user.id} />
           </>
+        )}
+        {showChangePassword && (
+          <ChangePasswordDialog onClose={() => setShowChangePassword(false)} />
         )}
       </section>
     </SiteLayout>

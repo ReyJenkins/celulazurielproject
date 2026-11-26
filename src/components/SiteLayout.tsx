@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { Grape, Menu, User, LogOut, ChevronDown, Tv } from "lucide-react";
+import { Grape, Menu, User, LogOut, ChevronDown, Tv, KeyRound } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useLeader } from "@/lib/use-leader";
 import { supabase } from "@/integrations/supabase/client";
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,6 +26,7 @@ const NAV = [
 
 export function SiteLayout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
   const { user, profile, isLeader, loading } = useLeader();
 
   const roleLabel = profile?.papel === "Comum" ? "Membro" : profile?.papel ?? "Convidado";
@@ -81,6 +83,13 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                       <User className="mr-2 size-4" />
                       {portalLabel}
                     </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="cursor-pointer"
+                    onClick={() => setShowChangePassword(true)}
+                  >
+                    <KeyRound className="mr-2 size-4" />
+                    Alterar Senha
                   </DropdownMenuItem>
                   {isLeader && profile?.papel === "Master" && (
                     <DropdownMenuItem asChild>
@@ -167,6 +176,17 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="w-full text-muted-foreground hover:bg-muted hover:text-foreground justify-start"
+                  onClick={() => {
+                    setOpen(false);
+                    setShowChangePassword(true);
+                  }}
+                >
+                  <KeyRound className="mr-2 size-4" /> Alterar Senha
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
                   className="w-full text-destructive hover:bg-destructive/10 justify-start"
                   onClick={() => {
                     setOpen(false);
@@ -207,6 +227,10 @@ export function SiteLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </footer>
+
+      {showChangePassword && (
+        <ChangePasswordDialog onClose={() => setShowChangePassword(false)} />
+      )}
     </div>
   );
 }
