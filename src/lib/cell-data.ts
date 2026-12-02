@@ -224,6 +224,21 @@ export function formatDateTimePt(iso: string) {
   });
 }
 
+export function isUpcomingOrOngoingEvent(event: CellEvent, now = new Date()): boolean {
+  if (event.ends_at) {
+    const end = new Date(event.ends_at);
+    if (!Number.isNaN(end.getTime())) {
+      return end >= now;
+    }
+  }
+  const start = new Date(event.starts_at);
+  if (Number.isNaN(start.getTime())) return false;
+  if (start >= now) return true;
+  const endOfStartDay = new Date(start);
+  endOfStartDay.setHours(23, 59, 59, 999);
+  return endOfStartDay >= now;
+}
+
 export function formatEventSchedulePt(startsAt: string, endsAt?: string | null) {
   const start = new Date(startsAt);
   if (!endsAt) return formatDateTimePt(startsAt);

@@ -41,11 +41,11 @@ export function BirthdayCard({
               value={member.photo_url}
               alt={member.full_name}
               className="absolute inset-0 size-full object-cover object-[50%_20%] transition-transform duration-500 group-hover:scale-105"
-              fallback={<DefaultMemberAvatarSvg className="absolute inset-0 size-full" />}
+              fallback={<DefaultMemberAvatarSvg tone="on-vine" className="absolute inset-0 size-full p-5" />}
             />
             {!member.photo_url && (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <DefaultMemberAvatarSvg className="size-full" />
+              <div className="absolute inset-0 flex items-center justify-center p-5">
+                <DefaultMemberAvatarSvg tone="on-vine" className="size-full" />
               </div>
             )}
             <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-gold px-2.5 py-1 text-xs font-semibold text-gold-foreground">

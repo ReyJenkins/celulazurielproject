@@ -8,7 +8,7 @@ import { SiteLayout } from "@/components/SiteLayout";
 import { MemberGrid } from "@/components/MemberGrid";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { eventsQuery, formatEventSchedulePt, locationsQuery, publicMembersQuery } from "@/lib/cell-data";
+import { eventsQuery, formatEventSchedulePt, isUpcomingOrOngoingEvent, locationsQuery, publicMembersQuery } from "@/lib/cell-data";
 import heroImage from "@/assets/hero-videira.jpg";
 
 const MapWidget = lazy(() => import("@/components/MapWidget"));
@@ -39,8 +39,9 @@ function Home() {
   const locations = useQuery(locationsQuery);
   const events = useQuery(eventsQuery);
 
+  const now = new Date();
   const nextEvents = (events.data ?? [])
-    .filter((event) => new Date(event.starts_at) >= new Date())
+    .filter((event) => isUpcomingOrOngoingEvent(event, now))
     .slice(0, 3);
 
   return (

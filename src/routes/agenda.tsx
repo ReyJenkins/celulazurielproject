@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, ExternalLink, MapPin } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { eventsQuery, formatEventSchedulePt, type CellEvent } from "@/lib/cell-data";
+import { eventsQuery, formatEventSchedulePt, isUpcomingOrOngoingEvent, type CellEvent } from "@/lib/cell-data";
 
 export const Route = createFileRoute("/agenda")({
   head: () => ({
@@ -55,8 +55,8 @@ function EventItem({ event, past }: { event: CellEvent; past?: boolean }) {
 function AgendaPage() {
   const { data, isLoading } = useQuery(eventsQuery);
   const now = new Date();
-  const upcoming = (data ?? []).filter((e) => new Date(e.starts_at) >= now);
-  const past = (data ?? []).filter((e) => new Date(e.starts_at) < now).reverse();
+  const upcoming = (data ?? []).filter((e) => isUpcomingOrOngoingEvent(e, now));
+  const past = (data ?? []).filter((e) => !isUpcomingOrOngoingEvent(e, now)).reverse();
 
   return (
     <SiteLayout>
