@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, MapPin } from "lucide-react";
+import { CalendarDays, ExternalLink, MapPin } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import { Skeleton } from "@/components/ui/skeleton";
-import { eventsQuery, formatDateTimePt, type CellEvent } from "@/lib/cell-data";
+import { eventsQuery, formatEventSchedulePt, type CellEvent } from "@/lib/cell-data";
 
 export const Route = createFileRoute("/agenda")({
   head: () => ({
@@ -32,8 +32,19 @@ function EventItem({ event, past }: { event: CellEvent; past?: boolean }) {
         <h3 className="font-display text-lg font-semibold">{event.title}</h3>
         {event.topic && <p className="text-sm">Tema: {event.topic}</p>}
         {event.description && <p className="mt-1 text-sm text-muted-foreground">{event.description}</p>}
+        {event.link && (
+          <a
+            href={event.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-medium text-primary underline underline-offset-4 hover:text-primary/80 break-all"
+          >
+            <ExternalLink className="size-3.5 shrink-0" />
+            Acessar link do evento
+          </a>
+        )}
         <p className="mt-2 flex flex-wrap gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1"><CalendarDays className="size-3.5" />{formatDateTimePt(event.starts_at)}</span>
+          <span className="flex items-center gap-1"><CalendarDays className="size-3.5" />{formatEventSchedulePt(event.starts_at, event.ends_at)}</span>
           {event.address && <span className="flex items-center gap-1"><MapPin className="size-3.5" />{event.address}</span>}
         </p>
       </div>

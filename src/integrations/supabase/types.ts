@@ -23,6 +23,7 @@ export type Database = {
           description: string | null
           ends_at: string | null
           id: string
+          link: string | null
           starts_at: string
           title: string
           topic: string | null
@@ -35,6 +36,7 @@ export type Database = {
           description?: string | null
           ends_at?: string | null
           id?: string
+          link?: string | null
           starts_at: string
           title: string
           topic?: string | null
@@ -47,6 +49,7 @@ export type Database = {
           description?: string | null
           ends_at?: string | null
           id?: string
+          link?: string | null
           starts_at?: string
           title?: string
           topic?: string | null

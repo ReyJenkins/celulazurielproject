@@ -1,10 +1,11 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import {
   Calendar,
   CheckCircle2,
+  Clock,
   UserCheck,
   UserX,
   UserPlus,
@@ -14,6 +15,8 @@ import {
   FileSpreadsheet,
   Printer,
   Sparkles,
+  Pencil,
+  MapPin,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,8 +25,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import {
   listMeetings,
   createMeeting,
+  updateMeeting,
+  ensureWeeklyDefaultMeetings,
   getMeetingAttendance,
   toggleAttendance,
   addVisitorAttendance,
@@ -35,6 +47,29 @@ import { listAreaMembers } from "@/lib/members.functions";
 import type { CellMeeting, CellAttendance, MeetingType } from "@/lib/attendance.types";
 import type { AdminMember } from "@/lib/cell-data";
 import { ConfirmAction } from "@/components/ConfirmAction";
+import { MemberAvatar } from "@/components/MemberAvatar";
+
+function inferMeetingType(meeting: CellMeeting): MeetingType {
+  if (
+    meeting.meeting_type === "Culto de Domingo" ||
+    meeting.meeting_type === "Célula de Sábado" ||
+    meeting.meeting_type === "Outro dia"
+  ) {
+    return meeting.meeting_type;
+  }
+  const day = new Date(`${meeting.date}T12:00:00Z`).getUTCDay();
+  if (day === 0) return "Culto de Domingo";
+  if (day === 6) return "Célula de Sábado";
+  return "Célula de Sábado";
+}
+
+function formatMeetingTimeRange(meeting: CellMeeting): string | null {
+  if (meeting.start_time && meeting.end_time) {
+    return `${meeting.start_time} – ${meeting.end_time}`;
+  }
+  if (meeting.start_time) return meeting.start_time;
+  return null;
+}
 
 interface AttendanceTabProps {
   isMaster: boolean;
@@ -47,6 +82,8 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
   const qc = useQueryClient();
   const getMeetingsFn = useServerFn(listMeetings);
   const createMeetingFn = useServerFn(createMeeting);
+  const updateMeetingFn = useServerFn(updateMeeting);
+  const ensureWeeklyFn = useServerFn(ensureWeeklyDefaultMeetings);
   const getAttendanceFn = useServerFn(getMeetingAttendance);
   const toggleAttendanceFn = useServerFn(toggleAttendance);
   const addVisitorFn = useServerFn(addVisitorAttendance);
@@ -54,6 +91,21 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
   const deleteMeetingFn = useServerFn(deleteMeeting);
   const getPeriodReportFn = useServerFn(getPeriodReport);
   const listMembersFn = useServerFn(listAreaMembers);
+
+  const ensureCalledRef = useRef(false);
+  useEffect(() => {
+    if (ensureCalledRef.current) return;
+    ensureCalledRef.current = true;
+    void ensureWeeklyFn()
+      .then((res) => {
+        if (res?.created && res.created > 0) {
+          void qc.invalidateQueries({ queryKey: ["cell-meetings"] });
+        }
+      })
+      .catch(() => {
+        // Ignora silenciosamente se a tabela ainda não existir no ambiente
+      });
+  }, [ensureWeeklyFn, qc]);
 
   const { data: areaMembersData = [] } = useQuery({
     queryKey: ["members-area"],
@@ -68,6 +120,7 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
 
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
   const [showNewMeeting, setShowNewMeeting] = useState(false);
+  const [editingMeeting, setEditingMeeting] = useState<CellMeeting | null>(null);
   const [visitorName, setVisitorName] = useState("");
   const [meetingToDelete, setMeetingToDelete] = useState<string | null>(null);
 
@@ -76,6 +129,8 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
   const [meetingDate, setMeetingDate] = useState<string>(() => {
     return new Date().toISOString().slice(0, 10);
   });
+  const [meetingStartTime, setMeetingStartTime] = useState<string>("19:30");
+  const [meetingEndTime, setMeetingEndTime] = useState<string>("21:30");
 
   // Filtro de relatório (Semana atual / Mês inteiro / Reunião ativa)
   const [reportPeriod, setReportPeriod] = useState<PeriodFilter>("week");
@@ -105,6 +160,16 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
       void qc.invalidateQueries({ queryKey: ["cell-meetings"] });
       setSelectedMeetingId(newMeeting.id);
       setShowNewMeeting(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: updateMeetingFn,
+    onSuccess: () => {
+      toast.success("Encontro atualizado com sucesso!");
+      void qc.invalidateQueries({ queryKey: ["cell-meetings"] });
+      setEditingMeeting(null);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -172,7 +237,7 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
           id: `virtual-${m.id}`,
           meeting_id: activeMeetingId ?? "",
           member_id: m.id,
-          present: false,
+          present: true,
           is_visitor: false,
           visitor_name: null,
           created_at: new Date().toISOString(),
@@ -196,8 +261,11 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
 
   // Metrics
   const totalPresent = useMemo(() => {
-    return attendanceRecords.filter((a) => a.present).length;
-  }, [attendanceRecords]);
+    return (
+      memberAttendance.filter((a) => a.present).length +
+      visitorsAttendance.filter((v) => v.present).length
+    );
+  }, [memberAttendance, visitorsAttendance]);
 
   const totalAbsent = useMemo(() => {
     return memberAttendance.filter((a) => !a.present).length;
@@ -219,12 +287,19 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
       const target = new Date(now);
       target.setDate(now.getDate() + diff);
       setMeetingDate(target.toISOString().slice(0, 10));
+      setMeetingStartTime("18:00");
+      setMeetingEndTime("20:00");
     } else if (type === "Célula de Sábado") {
       // Sugere próximo sábado
       const diff = (6 - currentDay + 7) % 7;
       const target = new Date(now);
       target.setDate(now.getDate() + diff);
       setMeetingDate(target.toISOString().slice(0, 10));
+      setMeetingStartTime("19:30");
+      setMeetingEndTime("21:30");
+    } else {
+      setMeetingStartTime("");
+      setMeetingEndTime("");
     }
   };
 
@@ -240,6 +315,8 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
       data: {
         date,
         meeting_type: meetingType,
+        start_time: String(fd.get("start_time") ?? "").trim() || null,
+        end_time: String(fd.get("end_time") ?? "").trim() || null,
         topic: String(fd.get("topic") ?? "").trim() || null,
         location: String(fd.get("location") ?? "").trim() || null,
         notes: String(fd.get("notes") ?? "").trim() || null,
@@ -709,11 +786,15 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
                 <SelectValue placeholder="Selecione o encontro..." />
               </SelectTrigger>
               <SelectContent>
-                {meetings.map((m) => (
-                  <SelectItem key={m.id} value={m.id}>
-                    {m.meeting_type ?? "Célula"} · {m.date.split("-").reverse().join("/")} {m.topic ? `— ${m.topic}` : ""}
-                  </SelectItem>
-                ))}
+                {meetings.map((m) => {
+                  const typeLabel = inferMeetingType(m);
+                  const timeStr = formatMeetingTimeRange(m);
+                  return (
+                    <SelectItem key={m.id} value={m.id}>
+                      {typeLabel} · {m.date.split("-").reverse().join("/")}{timeStr ? ` (${timeStr})` : ""} {m.topic ? `— ${m.topic}` : ""}
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
           ) : (
@@ -722,22 +803,32 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
 
           {currentMeeting && (
             <Badge variant="outline" className="hidden sm:inline-flex bg-primary/5">
-              {currentMeeting.meeting_type ?? "Célula de Sábado"}
+              {inferMeetingType(currentMeeting)}
             </Badge>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {currentMeeting && (
-            <Button
-              size="sm"
-              variant="outline"
-              className="text-destructive hover:bg-destructive/10"
-              onClick={() => setMeetingToDelete(currentMeeting.id)}
-            >
-              <Trash2 className="mr-1.5 size-4" />
-              Excluir
-            </Button>
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setEditingMeeting(currentMeeting)}
+              >
+                <Pencil className="mr-1.5 size-4" />
+                Editar
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="text-destructive hover:bg-destructive/10"
+                onClick={() => setMeetingToDelete(currentMeeting.id)}
+              >
+                <Trash2 className="mr-1.5 size-4" />
+                Excluir
+              </Button>
+            </>
           )}
           <Button
             size="sm"
@@ -749,6 +840,37 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
           </Button>
         </div>
       </div>
+
+      {/* Resumo de dados e horários do encontro ativo */}
+      {currentMeeting && (
+        <div className="surface-card flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-muted-foreground">
+            <span className="font-medium text-foreground">
+              {inferMeetingType(currentMeeting)} · {currentMeeting.date.split("-").reverse().join("/")}
+            </span>
+            {formatMeetingTimeRange(currentMeeting) && (
+              <span className="flex items-center gap-1.5">
+                <Clock className="size-3.5 text-primary" />
+                {formatMeetingTimeRange(currentMeeting)}
+              </span>
+            )}
+            {currentMeeting.location && (
+              <span className="flex items-center gap-1.5">
+                <MapPin className="size-3.5 text-primary" />
+                {currentMeeting.location}
+              </span>
+            )}
+            <span>
+              Tema: <strong className="font-medium text-foreground">{currentMeeting.topic || "Em branco"}</strong>
+            </span>
+          </div>
+          {currentMeeting.notes && (
+            <p className="text-xs text-muted-foreground w-full sm:w-auto truncate max-w-md">
+              Obs.: {currentMeeting.notes}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Relatórios e Exportação */}
       <div className="surface-card flex flex-wrap items-center justify-between gap-3 border border-border/80 p-3 bg-accent/20">
@@ -807,7 +929,7 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
             <Badge variant="secondary">{meetingType}</Badge>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="grid gap-1.5">
               <Label>Tipo de Encontro *</Label>
               <Select
@@ -818,8 +940,8 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Célula de Sábado">Célula de Sábado</SelectItem>
-                  <SelectItem value="Culto de Domingo">Culto de Domingo</SelectItem>
+                  <SelectItem value="Célula de Sábado">Novo Encontro (Célula - Sábado)</SelectItem>
+                  <SelectItem value="Culto de Domingo">Culto (Domingo)</SelectItem>
                   <SelectItem value="Outro dia">Outro dia</SelectItem>
                 </SelectContent>
               </Select>
@@ -836,34 +958,56 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
               />
             </div>
 
+            <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-1.5">
+                <Label>Início</Label>
+                <Input
+                  name="start_time"
+                  type="time"
+                  value={meetingStartTime}
+                  onChange={(e) => setMeetingStartTime(e.target.value)}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Término</Label>
+                <Input
+                  name="end_time"
+                  type="time"
+                  value={meetingEndTime}
+                  onChange={(e) => setMeetingEndTime(e.target.value)}
+                />
+              </div>
+            </div>
+
             <div className="grid gap-1.5">
               <Label>
-                {meetingType === "Outro dia" ? "Tema / Descrição *" : "Tema Ministrado"}
+                {meetingType === "Outro dia" ? "Tema / Descrição *" : "Tema Ministrado (opcional)"}
               </Label>
               <Input
                 name="topic"
+                defaultValue=""
                 placeholder={
                   meetingType === "Culto de Domingo"
-                    ? "Ex: Culto de Celebração"
+                    ? "Preencher tema do culto..."
                     : meetingType === "Outro dia"
                       ? "Ex: Vigília, Reunião de Líderes"
-                      : "Ex: O poder da unidade"
+                      : "Preencher tema da célula..."
                 }
                 required={meetingType === "Outro dia"}
               />
             </div>
+          </div>
 
-            <div className="grid gap-1.5">
-              <Label>Local</Label>
-              <Input
-                name="location"
-                placeholder={
-                  meetingType === "Culto de Domingo"
-                    ? "Igreja Videira"
-                    : "Casa de Paz / Anfitrião"
-                }
-              />
-            </div>
+          <div className="grid gap-1.5">
+            <Label>Local</Label>
+            <Input
+              name="location"
+              placeholder={
+                meetingType === "Culto de Domingo"
+                  ? "Igreja Videira"
+                  : "Casa de Paz / Anfitrião"
+              }
+            />
           </div>
 
           <div className="grid gap-1.5">
@@ -977,6 +1121,7 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
                         >
                           {rec.present && <CheckCircle2 className="size-4" />}
                         </div>
+                        <MemberAvatar photoUrl={member?.photo_url} name={name} size="sm" />
                         <div>
                           <p className="text-sm">{name}</p>
                           <p className="text-xs text-muted-foreground">{role}</p>
@@ -1068,6 +1213,144 @@ export function AttendanceTab({ isMaster: _isMaster, members }: AttendanceTabPro
           }
         }}
       />
+
+      {editingMeeting && (
+        <EditMeetingDialog
+          meeting={editingMeeting}
+          isPending={updateMutation.isPending}
+          onClose={() => setEditingMeeting(null)}
+          onSave={(payload) => updateMutation.mutate({ data: payload })}
+        />
+      )}
     </div>
+  );
+}
+
+function EditMeetingDialog({
+  meeting,
+  isPending,
+  onClose,
+  onSave,
+}: {
+  meeting: CellMeeting;
+  isPending: boolean;
+  onClose: () => void;
+  onSave: (data: {
+    id: string;
+    date: string;
+    meeting_type: MeetingType;
+    start_time: string | null;
+    end_time: string | null;
+    topic: string | null;
+    location: string | null;
+    notes: string | null;
+  }) => void;
+}) {
+  const [meetingType, setMeetingType] = useState<MeetingType>(() => inferMeetingType(meeting));
+  const [date, setDate] = useState(meeting.date);
+  const [startTime, setStartTime] = useState(meeting.start_time ?? "");
+  const [endTime, setEndTime] = useState(meeting.end_time ?? "");
+  const [topic, setTopic] = useState(meeting.topic ?? "");
+  const [location, setLocation] = useState(meeting.location ?? "");
+  const [notes, setNotes] = useState(meeting.notes ?? "");
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!date) {
+      toast.error("Informe a data do encontro");
+      return;
+    }
+    onSave({
+      id: meeting.id,
+      date,
+      meeting_type: meetingType,
+      start_time: startTime.trim() || null,
+      end_time: endTime.trim() || null,
+      topic: topic.trim() || null,
+      location: location.trim() || null,
+      notes: notes.trim() || null,
+    });
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !isPending) onClose(); }}>
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Editar Encontro</DialogTitle>
+          <DialogDescription>
+            Atualize tipo, data, horários, tema, local e observações do encontro.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={handleSubmit} className="grid gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label>Tipo de Encontro *</Label>
+              <Select value={meetingType} onValueChange={(val: MeetingType) => setMeetingType(val)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Célula de Sábado">Novo Encontro (Célula - Sábado)</SelectItem>
+                  <SelectItem value="Culto de Domingo">Culto (Domingo)</SelectItem>
+                  <SelectItem value="Outro dia">Outro dia</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Data *</Label>
+              <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label>Horário de início</Label>
+              <Input type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label>Horário de término</Label>
+              <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+            </div>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label>Tema Ministrado</Label>
+            <Input
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              placeholder="Deixe em branco se ainda não definido"
+            />
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label>Local</Label>
+            <Input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Casa de Paz / Igreja Videira"
+            />
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label>Observações / Pedidos de Oração</Label>
+            <Textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Testemunhos, decisões de fé ou avisos..."
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" disabled={isPending} onClick={onClose}>
+              Cancelar
+            </Button>
+            <Button disabled={isPending}>
+              {isPending ? "Salvando..." : "Salvar alterações"}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

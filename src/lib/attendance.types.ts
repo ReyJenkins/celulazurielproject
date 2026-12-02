@@ -4,6 +4,8 @@ export type CellMeeting = {
   id: string;
   date: string;
   meeting_type?: MeetingType | string | null;
+  start_time?: string | null;
+  end_time?: string | null;
   topic: string | null;
   location: string | null;
   leader_id: string | null;

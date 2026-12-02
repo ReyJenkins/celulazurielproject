@@ -1,5 +1,6 @@
-import { initials, type PublicMember } from "@/lib/cell-data";
+import { type PublicMember } from "@/lib/cell-data";
 import { StoragePhoto } from "@/components/StoragePhoto";
+import { DefaultMemberAvatarSvg } from "@/components/MemberAvatar";
 
 /** Grade do diretório de membros com revelação da foto e do nome no hover. */
 export function MemberGrid({ members }: { members: PublicMember[] }) {
@@ -21,12 +22,11 @@ export function MemberGrid({ members }: { members: PublicMember[] }) {
               value={member.photo_url}
               alt={member.full_name}
               className="absolute inset-0 size-full scale-105 transition-transform duration-500 group-hover:scale-100"
+              fallback={<DefaultMemberAvatarSvg className="absolute inset-0 size-full" />}
             />
             {!member.photo_url && (
               <div className="absolute inset-0 flex items-center justify-center">
-                <span className="font-display text-3xl text-primary-foreground/70">
-                  {initials(member.full_name)}
-                </span>
+                <DefaultMemberAvatarSvg className="size-full" />
               </div>
             )}
             <div className="absolute inset-x-0 bottom-0 translate-y-2 bg-gradient-to-t from-black/80 to-transparent p-3 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">

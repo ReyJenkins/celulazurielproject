@@ -26,7 +26,59 @@ export type CellEvent = {
   category: string;
   address: string | null;
   starts_at: string;
+  ends_at: string | null;
+  link: string | null;
 };
+
+const LINK_MARKER_RE = /\n?\[link:(https?:\/\/[^\]]+)\]\s*$/i;
+
+export function parseEventRecord(row: {
+  id: string;
+  title: string;
+  description: string | null;
+  topic: string | null;
+  category: string;
+  address: string | null;
+  starts_at: string;
+  ends_at?: string | null;
+  link?: string | null;
+}): CellEvent {
+  let description = row.description;
+  let link = row.link ?? null;
+  if (!link && description) {
+    const match = LINK_MARKER_RE.exec(description);
+    if (match?.[1]) {
+      link = match[1];
+      description = description.replace(LINK_MARKER_RE, "").trim() || null;
+    }
+  }
+  return {
+    id: row.id,
+    title: row.title,
+    description,
+    topic: row.topic,
+    category: row.category,
+    address: row.address,
+    starts_at: row.starts_at,
+    ends_at: row.ends_at ?? null,
+    link,
+  };
+}
+
+export function attachEventLinkFallback(description: string | null, link: string | null): string | null {
+  const cleanDesc = (description ?? "").replace(LINK_MARKER_RE, "").trim();
+  if (!link) return cleanDesc || null;
+  return cleanDesc ? `${cleanDesc}\n[link:${link}]` : `[link:${link}]`;
+}
+
+export function isMissingColumnError(error: { code?: string; message?: string } | null | undefined, col: string) {
+  if (!error) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    Boolean(error.message?.includes(col))
+  );
+}
 
 export type GalleryPhoto = {
   id: string;
@@ -61,12 +113,22 @@ export const publicMembersQuery = {
 export const eventsQuery = {
   queryKey: ["events"],
   queryFn: async (): Promise<CellEvent[]> => {
-    const { data, error } = await supabase
+    const res = await supabase
       .from("events")
-      .select("id, title, description, topic, category, address, starts_at")
+      .select("id, title, description, topic, category, address, starts_at, ends_at, link")
       .order("starts_at");
-    if (error) throw error;
-    return (data ?? []) as CellEvent[];
+
+    if (res.error && isMissingColumnError(res.error, "link")) {
+      const fallback = await supabase
+        .from("events")
+        .select("id, title, description, topic, category, address, starts_at, ends_at")
+        .order("starts_at");
+      if (fallback.error) throw fallback.error;
+      return (fallback.data ?? []).map((row) => parseEventRecord(row));
+    }
+
+    if (res.error) throw res.error;
+    return (res.data ?? []).map((row) => parseEventRecord(row));
   },
 };
 
@@ -160,6 +222,24 @@ export function formatDateTimePt(iso: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+export function formatEventSchedulePt(startsAt: string, endsAt?: string | null) {
+  const start = new Date(startsAt);
+  if (!endsAt) return formatDateTimePt(startsAt);
+  const end = new Date(endsAt);
+  if (Number.isNaN(end.getTime())) return formatDateTimePt(startsAt);
+
+  const sameDay =
+    start.getFullYear() === end.getFullYear() &&
+    start.getMonth() === end.getMonth() &&
+    start.getDate() === end.getDate();
+
+  if (sameDay) {
+    const endTime = end.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    return `${formatDateTimePt(startsAt)} – ${endTime}`;
+  }
+  return `${formatDateTimePt(startsAt)} – ${formatDateTimePt(endsAt)}`;
 }
 
 export function formatDatePt(iso: string) {

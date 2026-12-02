@@ -2,13 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ClientOnly } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
-import { CalendarDays, Church, Heart, MapPin } from "lucide-react";
+import { CalendarDays, Church, ExternalLink, Heart, MapPin } from "lucide-react";
 
 import { SiteLayout } from "@/components/SiteLayout";
 import { MemberGrid } from "@/components/MemberGrid";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { eventsQuery, formatDateTimePt, locationsQuery, publicMembersQuery } from "@/lib/cell-data";
+import { eventsQuery, formatEventSchedulePt, locationsQuery, publicMembersQuery } from "@/lib/cell-data";
 import heroImage from "@/assets/hero-videira.jpg";
 
 const MapWidget = lazy(() => import("@/components/MapWidget"));
@@ -187,13 +187,23 @@ function Home() {
               <p className="eyebrow">{event.category}</p>
               <h3 className="mt-2 text-lg">{event.title}</h3>
               <p className="mt-1 text-sm font-medium text-primary">
-                {formatDateTimePt(event.starts_at)}
+                {formatEventSchedulePt(event.starts_at, event.ends_at)}
               </p>
               {event.topic ? (
                 <p className="mt-2 text-sm text-muted-foreground">Tema: {event.topic}</p>
               ) : null}
               {event.address ? (
                 <p className="mt-1 text-sm text-muted-foreground">{event.address}</p>
+              ) : null}
+              {event.link ? (
+                <a
+                  href={event.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary underline underline-offset-4 hover:text-primary/80"
+                >
+                  <ExternalLink className="size-3" /> Acessar link
+                </a>
               ) : null}
             </div>
           ))}

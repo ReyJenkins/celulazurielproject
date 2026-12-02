@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo, type FormEvent } from "react";
 import { toast } from "sonner";
-import { KeyRound, Pencil, Search, Trash2, Tv, UserPlus, X } from "lucide-react";
+import { ExternalLink, Pencil, Search, Trash2, Tv, UserPlus, X } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,10 +15,17 @@ import { useLeader } from "@/lib/use-leader";
 import { excluirOuSolicitar, type TabelaAlvo } from "@/lib/solicitacoes";
 import { resetPasswordWithPin } from "@/lib/pin-reset.functions";
 import { useServerFn } from "@tanstack/react-start";
-import { eventsQuery, formatDateTimePt, galleryQuery, type AdminMember } from "@/lib/cell-data";
+import {
+  attachEventLinkFallback,
+  eventsQuery,
+  formatEventSchedulePt,
+  galleryQuery,
+  isMissingColumnError,
+  type AdminMember,
+} from "@/lib/cell-data";
 import { EditMemberDialog, RequestMemberDialog, RegisterMemberDialog } from "@/components/MemberDialogs";
-import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { FeedbackTab } from "@/components/FeedbackTab";
+import { MemberAvatar } from "@/components/MemberAvatar";
 import { getPinState, listAreaMembers } from "@/lib/members.functions";
 import { memberPermissions, showPinCreation } from "@/lib/member-rules";
 import { ConfirmAction } from "@/components/ConfirmAction";
@@ -387,11 +394,14 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
                               setSearchQuery(m.full_name);
                               setIsDropdownOpen(false);
                             }}
-                            className="flex cursor-pointer items-center justify-between rounded-sm px-3 py-2 text-sm hover:bg-muted transition-colors"
+                            className="flex cursor-pointer items-center justify-between gap-2 rounded-sm px-3 py-2 text-sm hover:bg-muted transition-colors"
                           >
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-foreground">{m.full_name}</p>
-                              <p className="truncate text-xs text-muted-foreground">{m.role_title}</p>
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <MemberAvatar photoUrl={m.photo_url} name={m.full_name} size="sm" />
+                              <div className="min-w-0">
+                                <p className="truncate font-medium text-foreground">{m.full_name}</p>
+                                <p className="truncate text-xs text-muted-foreground">{m.role_title}</p>
+                              </div>
                             </div>
                             <span className="text-xs text-primary font-medium shrink-0 ml-2">Selecionar</span>
                           </li>
@@ -480,11 +490,14 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
           )}
           {displayedMembers.map((m) => (
             <li key={m.id} className={common ? "surface-card grid gap-3 p-3" : "surface-card flex items-center justify-between gap-3 p-3"}>
-              <div className="min-w-0">
-                <p className="truncate font-medium">{m.full_name}</p>
-                <p className={common ? "break-words text-sm text-muted-foreground" : "truncate text-xs text-muted-foreground"}>
-                  {m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}
-                </p>
+              <div className="flex min-w-0 items-center gap-3">
+                <MemberAvatar photoUrl={m.photo_url} name={m.full_name} size="md" />
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{m.full_name}</p>
+                  <p className={common ? "break-words text-sm text-muted-foreground" : "truncate text-xs text-muted-foreground"}>
+                    {m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}
+                  </p>
+                </div>
               </div>
               {common ? (
                 <Button variant="outline" onClick={() => setRequesting(m)}>Solicitar Alteração</Button>
@@ -544,14 +557,62 @@ function EventsTab({ isMaster }: { isMaster: boolean }) {
     e.preventDefault();
     const form = e.currentTarget;
     const fd = new FormData(form);
-    const { error } = await supabase.from("events").insert({
+    const startsRaw = String(fd.get("starts_at") ?? "").trim();
+    const starts = new Date(startsRaw);
+    if (Number.isNaN(starts.getTime())) {
+      toast.error("Data de início inválida");
+      return;
+    }
+
+    const endsRaw = text(fd, "ends_at");
+    let endsAt: string | null = null;
+    if (endsRaw) {
+      const ends = new Date(endsRaw);
+      if (Number.isNaN(ends.getTime())) {
+        toast.error("Data de término inválida");
+        return;
+      }
+      if (ends < starts) {
+        toast.error("O término deve ser igual ou posterior ao início");
+        return;
+      }
+      endsAt = ends.toISOString();
+    }
+
+    const linkRaw = text(fd, "link");
+    let link: string | null = null;
+    if (linkRaw) {
+      try {
+        const normalized = /^https?:\/\//i.test(linkRaw) ? linkRaw : `https://${linkRaw}`;
+        new URL(normalized);
+        link = normalized;
+      } catch {
+        toast.error("Informe um link válido (ex: https://...)");
+        return;
+      }
+    }
+
+    const description = text(fd, "description");
+    const insertPayload = {
       title: text(fd, "title") ?? "Evento",
       topic: text(fd, "topic"),
       category: text(fd, "category") ?? "Reunião de célula",
       address: text(fd, "address"),
-      description: text(fd, "description"),
-      starts_at: new Date(String(fd.get("starts_at"))).toISOString(),
-    });
+      description,
+      starts_at: starts.toISOString(),
+      ends_at: endsAt,
+      link,
+    };
+
+    let { error } = await supabase.from("events").insert(insertPayload as never);
+    if (error && isMissingColumnError(error, "link")) {
+      const { link: _link, ...rest } = insertPayload;
+      const retry = await supabase.from("events").insert({
+        ...rest,
+        description: attachEventLinkFallback(description, link),
+      } as never);
+      error = retry.error;
+    }
     if (error) { toast.error(error.message); return; }
     toast.success("Evento criado");
     form.reset();
@@ -565,12 +626,14 @@ function EventsTab({ isMaster }: { isMaster: boolean }) {
       <form onSubmit={submit} className="surface-card grid gap-3 p-5">
         <h2 className="font-display text-xl">Novo evento</h2>
         <Field label="Título"><Input name="title" required /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Categoria"><Input name="category" placeholder="Reunião de célula" /></Field>
-          <Field label="Data e hora"><Input name="starts_at" type="datetime-local" required /></Field>
+        <Field label="Categoria"><Input name="category" placeholder="Reunião de célula" /></Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Início"><Input name="starts_at" type="datetime-local" required /></Field>
+          <Field label="Término"><Input name="ends_at" type="datetime-local" /></Field>
         </div>
         <Field label="Tema"><Input name="topic" /></Field>
         <Field label="Endereço"><Input name="address" /></Field>
+        <Field label="Link do evento (opcional)"><Input name="link" type="url" placeholder="https://..." /></Field>
         <Field label="Descrição"><Textarea name="description" rows={2} /></Field>
         <Button>Salvar</Button>
       </form>
@@ -579,7 +642,17 @@ function EventsTab({ isMaster }: { isMaster: boolean }) {
           <li key={ev.id} className="surface-card flex items-center justify-between gap-3 p-3">
             <div className="min-w-0">
               <p className="truncate font-medium">{ev.title}</p>
-              <p className="text-xs text-muted-foreground">{formatDateTimePt(ev.starts_at)}</p>
+              <p className="text-xs text-muted-foreground">{formatEventSchedulePt(ev.starts_at, ev.ends_at)}</p>
+              {ev.link && (
+                <a
+                  href={ev.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-0.5 inline-flex items-center gap-1 text-xs text-primary underline"
+                >
+                  <ExternalLink className="size-3" /> Link do evento
+                </a>
+              )}
             </div>
             <div className="flex shrink-0 gap-1"><Button size="icon" variant="ghost" aria-label={`Editar ${ev.title}`} title="Editar evento" onClick={() => setEditing(ev)}><Pencil className="size-4" /></Button><Button size="icon" variant="ghost" aria-label="Remover" title="Excluir evento" onClick={() => setRemoving(ev.id)}><Trash2 className="size-4" /></Button></div>
           </li>
@@ -657,7 +730,6 @@ function AdminPage() {
   const { user, profile, isLeader, isMaster, loading } = useLeader();
   const permissions = memberPermissions(profile?.papel ?? null, profile?.status_acesso === "Aprovado");
   const listArea = useServerFn(listAreaMembers);
-  const [showChangePassword, setShowChangePassword] = useState(false);
   const { data: areaMembers } = useQuery({
     queryKey: ["members-area", user?.id],
     enabled: isLeader && !!user?.id,
@@ -686,9 +758,6 @@ function AdminPage() {
               <h1 className="font-display text-2xl">Meus dados</h1>
               <p className="mt-1 text-sm text-muted-foreground">Área do Membro</p>
               <div className="mt-4 flex justify-center gap-2">
-                <Button variant="outline" onClick={() => setShowChangePassword(true)}>
-                  <KeyRound className="mr-1.5 size-4" /> Alterar Senha
-                </Button>
                 <Button variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
               </div>
             </div>
@@ -704,9 +773,6 @@ function AdminPage() {
                 <h1 className="mt-1 font-display text-3xl">Gestão da célula</h1>
               </div>
               <div className="flex items-center gap-2">
-                <Button variant="outline" onClick={() => setShowChangePassword(true)}>
-                  <KeyRound className="mr-1.5 size-4" /> Alterar Senha
-                </Button>
                 <Button variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
               </div>
             </div>
@@ -735,9 +801,6 @@ function AdminPage() {
             </Tabs>
             <PinCard userId={user.id} />
           </>
-        )}
-        {showChangePassword && (
-          <ChangePasswordDialog onClose={() => setShowChangePassword(false)} />
         )}
       </section>
     </SiteLayout>

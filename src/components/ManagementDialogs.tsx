@@ -9,13 +9,56 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { editEvent, editPhoto, listMyRequests } from "@/lib/management.functions";
 import { formatDateTimePt, type CellEvent, type GalleryPhoto } from "@/lib/cell-data";
 
+function toLocalDateTimeInput(iso: string | null | undefined): string {
+ if (!iso) return "";
+ const date = new Date(iso);
+ if (Number.isNaN(date.getTime())) return "";
+ return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
 export function EventEditDialog({ event, onClose }: { event: CellEvent; onClose: () => void }) {
  const edit = useServerFn(editEvent); const qc = useQueryClient();
  const mutation = useMutation({ mutationFn: edit, onSuccess: () => { void qc.invalidateQueries({ queryKey: ["events"] }); toast.success("Evento atualizado"); onClose(); }, onError: (e) => toast.error(e.message) });
- const date = new Date(event.starts_at); const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
- return <Dialog open onOpenChange={(v) => { if (!v && !mutation.isPending) onClose(); }}><DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto" aria-describedby={undefined}><DialogHeader><DialogTitle>Editar evento</DialogTitle></DialogHeader><form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); const text = (k: string) => String(fd.get(k) ?? "").trim(); const starts = new Date(text("starts_at")); if (Number.isNaN(starts.getTime())) { toast.error("Data inválida"); return; } mutation.mutate({ data: { id: event.id, patch: { title: text("title"), category: text("category"), starts_at: starts.toISOString(), topic: text("topic") || null, address: text("address") || null, description: text("description") || null } } }); }}>
- {[["title","Título",event.title],["category","Categoria",event.category],["starts_at","Data e hora",localDate],["topic","Tema",event.topic],["address","Endereço",event.address]].map(([key,label,value]) => <label key={key ?? ""} className="grid gap-1.5 text-sm">{label}<Input name={key ?? ""} type={key === "starts_at" ? "datetime-local" : "text"} defaultValue={value ?? ""} required={key === "title" || key === "category" || key === "starts_at"} /></label>)}
- <label className="grid gap-1.5 text-sm">Descrição<Textarea name="description" defaultValue={event.description ?? ""} /></label><Button disabled={mutation.isPending}>{mutation.isPending ? "Salvando..." : "Salvar alterações"}</Button></form></DialogContent></Dialog>;
+ const localStart = toLocalDateTimeInput(event.starts_at);
+ const localEnd = toLocalDateTimeInput(event.ends_at);
+ return <Dialog open onOpenChange={(v) => { if (!v && !mutation.isPending) onClose(); }}><DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto" aria-describedby={undefined}><DialogHeader><DialogTitle>Editar evento</DialogTitle></DialogHeader><form className="grid gap-3" onSubmit={(e) => {
+  e.preventDefault();
+  const fd = new FormData(e.currentTarget);
+  const text = (k: string) => String(fd.get(k) ?? "").trim();
+  const starts = new Date(text("starts_at"));
+  if (Number.isNaN(starts.getTime())) { toast.error("Data de início inválida"); return; }
+  const endsRaw = text("ends_at");
+  let endsAt: string | null = null;
+  if (endsRaw) {
+   const ends = new Date(endsRaw);
+   if (Number.isNaN(ends.getTime())) { toast.error("Data de término inválida"); return; }
+   if (ends < starts) { toast.error("O término deve ser igual ou posterior ao início"); return; }
+   endsAt = ends.toISOString();
+  }
+  const linkRaw = text("link");
+  let link: string | null = null;
+  if (linkRaw) {
+   try {
+    const normalized = /^https?:\/\//i.test(linkRaw) ? linkRaw : `https://${linkRaw}`;
+    new URL(normalized);
+    link = normalized;
+   } catch {
+    toast.error("Informe um link válido (ex: https://...)");
+    return;
+   }
+  }
+  mutation.mutate({ data: { id: event.id, patch: { title: text("title"), category: text("category"), starts_at: starts.toISOString(), ends_at: endsAt, topic: text("topic") || null, address: text("address") || null, description: text("description") || null, link } } });
+ }}>
+  <label className="grid gap-1.5 text-sm">Título<Input name="title" defaultValue={event.title} required /></label>
+  <label className="grid gap-1.5 text-sm">Categoria<Input name="category" defaultValue={event.category} required /></label>
+  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+   <label className="grid gap-1.5 text-sm">Início<Input name="starts_at" type="datetime-local" defaultValue={localStart} required /></label>
+   <label className="grid gap-1.5 text-sm">Término<Input name="ends_at" type="datetime-local" defaultValue={localEnd} /></label>
+  </div>
+  <label className="grid gap-1.5 text-sm">Tema<Input name="topic" defaultValue={event.topic ?? ""} /></label>
+  <label className="grid gap-1.5 text-sm">Endereço<Input name="address" defaultValue={event.address ?? ""} /></label>
+  <label className="grid gap-1.5 text-sm">Link do evento (opcional)<Input name="link" type="url" placeholder="https://..." defaultValue={event.link ?? ""} /></label>
+  <label className="grid gap-1.5 text-sm">Descrição<Textarea name="description" defaultValue={event.description ?? ""} /></label><Button disabled={mutation.isPending}>{mutation.isPending ? "Salvando..." : "Salvar alterações"}</Button></form></DialogContent></Dialog>;
 }
 export function PhotoEditDialog({ photo, onClose }: { photo: GalleryPhoto; onClose: () => void }) {
  const edit = useServerFn(editPhoto); const qc = useQueryClient();
