@@ -69,7 +69,6 @@ export const requestInitialMemberRegistration = createServerFn({ method: "POST" 
       .from("solicitacoes_alteracao")
       .insert({
         tabela_alvo: "members",
-        registro_id: context.userId,
         tipo_solicitacao: "Cadastro",
         dados_novos: data,
         status: "Pendente",

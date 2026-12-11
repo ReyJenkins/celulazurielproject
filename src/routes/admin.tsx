@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useMemo, useEffect, type FormEvent } from "react";
+import { useState, useMemo, type FormEvent } from "react";
 import { toast } from "sonner";
 import { ExternalLink, Pencil, Search, Trash2, Tv, UserPlus, X, Users, Calendar, Image, MessageSquare, ShieldCheck } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
@@ -771,21 +771,6 @@ function PhotosTab({ permissions }: { permissions: Permissions }) {
 
 function AdminPage() {
   const { user, profile, isLeader, isMaster, loading } = useLeader();
-  const [authCodeHandled, setAuthCodeHandled] = useState(false);
-
-  useEffect(() => {
-    if (authCodeHandled || loading) return;
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("code");
-    if (code) {
-      setAuthCodeHandled(true);
-      supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
-        if (error) toast.error("Falha ao confirmar e-mail: " + error.message);
-        else { toast.success("E-mail confirmado! Aguarde a liberação do administrador."); window.location.assign("/admin"); }
-      });
-    }
-  }, [loading, authCodeHandled]);
-
   const permissions = memberPermissions(profile?.papel ?? null, profile?.status_acesso === "Aprovado");
   const listArea = useServerFn(listAreaMembers);
   const { data: areaMembers } = useQuery({
