@@ -47,10 +47,15 @@ export const Route = createFileRoute("/admin")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
-      throw redirect({ to: "/admin", search: { redirect: window.location.pathname + window.location.search } });
+      // Avoid redirect loop: don't add redirect param when already on /admin
+      const isOnAdmin = location.pathname === "/admin";
+      throw redirect({ 
+        to: "/admin", 
+        search: isOnAdmin ? {} : { redirect: location.pathname + location.search } 
+      });
     }
     const { data: profile } = await supabase.from("profiles").select("papel, status_acesso").eq("id", user.id).maybeSingle();
     if (!profile || profile.status_acesso !== "Aprovado") {
@@ -93,6 +98,8 @@ function AuthForm() {
   const [mode, setMode] = useState<"in" | "up" | "pin">("in");
   const [busy, setBusy] = useState(false);
   const reset = useServerFn(resetPasswordWithPin);
+  const { search } = Route.useParams();
+  const redirectTo = search.redirect ?? "/admin";
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -113,6 +120,7 @@ function AuthForm() {
         if (error) { toast.error(error.message); return; }
         toast.success("Conta criada! Confirme pelo e-mail se solicitado e aguarde a liberação.");
       }
+      window.location.assign(redirectTo);
     } catch (err) {
       toast.error((err as Error).message);
     } finally {

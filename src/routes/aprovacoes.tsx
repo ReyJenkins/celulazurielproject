@@ -27,10 +27,13 @@ export const Route = createFileRoute("/aprovacoes")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
-      throw redirect({ to: "/admin", search: { redirect: window.location.pathname + window.location.search } });
+      throw redirect({ 
+        to: "/admin", 
+        search: { redirect: location.pathname + location.search } 
+      });
     }
     const { data: profile } = await supabase.from("profiles").select("papel, status_acesso").eq("id", user.id).maybeSingle();
     if (!profile || profile.status_acesso !== "Aprovado") {
