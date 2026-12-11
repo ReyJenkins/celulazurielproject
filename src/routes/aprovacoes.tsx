@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -13,12 +13,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { useLeader, type Papel, type Profile } from "@/lib/use-leader";
 import { formatDateTimePt } from "@/lib/cell-data";
+import { memberPermissions } from "@/lib/member-rules";
 
 export const Route = createFileRoute("/aprovacoes")({
   head: () => ({
     meta: [
       { title: "Central de Aprovações — Célula Zuriel" },
-      { name: "description", content: "Área exclusiva do Master para aprovar usuários e solicitações." },
+      { name: "description", content: "Área exclusiva do Master e Admin para aprovar usuários e solicitações." },
       { property: "og:title", content: "Central de Aprovações — Célula Zuriel" },
       { property: "og:description", content: "Aprovação de usuários e alterações." },
       { property: "og:type", content: "website" },
@@ -26,6 +27,20 @@ export const Route = createFileRoute("/aprovacoes")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  beforeLoad: async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      throw redirect({ to: "/admin", search: { redirect: window.location.pathname + window.location.search } });
+    }
+    const { data: profile } = await supabase.from("profiles").select("papel, status_acesso").eq("id", user.id).maybeSingle();
+    if (!profile || profile.status_acesso !== "Aprovado") {
+      throw redirect({ to: "/admin" });
+    }
+    const permissions = memberPermissions(profile.papel, true);
+    if (!permissions.approvalsView) {
+      throw redirect({ to: "/admin" });
+    }
+  },
   component: AprovacoesPage,
 });
 
@@ -36,7 +51,7 @@ type Solicitacao = {
 
 const TABELAS: Record<string, string> = { members: "Membros", events: "Eventos", gallery_photos: "Fotos", locations: "Locais" };
 
-function UsuariosTab({ meuId }: { meuId: string }) {
+function UsuariosTab({ meuId, isMaster }: { meuId: string; isMaster: boolean }) {
   const qc = useQueryClient();
   const [target, setTarget] = useState<Profile | null>(null);
   const transfer = useServerFn(transferMaster);
@@ -77,7 +92,7 @@ function UsuariosTab({ meuId }: { meuId: string }) {
                 <td className="p-3 text-right">
                   {eu ? <span className="text-xs text-muted-foreground">Você</span> : (
                     <div className="flex flex-wrap justify-end gap-2">
-                      <Button size="sm" variant="outline" disabled={u.status_acesso !== "Aprovado"} onClick={() => setTarget(u)}>Transferir Titularidade Master</Button>
+                      {isMaster && <Button size="sm" variant="outline" disabled={u.status_acesso !== "Aprovado"} onClick={() => setTarget(u)}>Transferir Titularidade Master</Button>}
                       <Button size="sm" disabled={u.status_acesso === "Aprovado"} onClick={() => update(u.id, { status_acesso: "Aprovado" })}>Aprovar</Button>
                       <Button size="sm" variant="outline" disabled={u.status_acesso === "Bloqueado"} onClick={() => update(u.id, { status_acesso: "Bloqueado" })}>Desaprovar</Button>
                     </div>
@@ -151,19 +166,22 @@ function SolicitacoesTab() {
 }
 
 function AprovacoesPage() {
-  const { user, isMaster, loading } = useLeader();
+  const { user, profile, isMaster, loading } = useLeader();
+  const permissions = memberPermissions(profile?.papel ?? null, profile?.status_acesso === "Aprovado");
+  const canAccess = permissions.approvalsView;
+
   return (
     <SiteLayout>
       <section className="mx-auto w-full max-w-6xl px-5 py-14">
         {loading ? (
           <p className="text-sm text-muted-foreground">Carregando...</p>
-        ) : !user || !isMaster ? (
-          <div className="surface-card mx-auto max-w-md p-6 text-center"><p>Acesso exclusivo do perfil Master.</p></div>
+        ) : !user || !canAccess ? (
+          <div className="surface-card mx-auto max-w-md p-6 text-center"><p>Acesso exclusivo dos perfis Master e Admin.</p></div>
         ) : (
           <>
-            <p className="eyebrow">Master</p>
+            <p className="eyebrow">{isMaster ? "Master" : "Admin"}</p>
             <h1 className="mt-1 font-display text-3xl">Central de Aprovações</h1>
-            <ApprovalsPanel userId={user.id} />
+            <ApprovalsPanel userId={user.id} isMaster={isMaster} />
           </>
         )}
       </section>
@@ -171,12 +189,12 @@ function AprovacoesPage() {
   );
 }
 
-export function ApprovalsPanel({ userId }: { userId: string }) {
-  const { user, isMaster } = useLeader();
-  if (!isMaster || user?.id !== userId) return null;
+export function ApprovalsPanel({ userId, isMaster }: { userId: string; isMaster: boolean }) {
+  const { user, isMaster: currentIsMaster } = useLeader();
+  if (!currentIsMaster && user?.id !== userId) return null;
   return <Tabs defaultValue="usuarios" className="mt-4">
     <TabsList className="h-auto flex-wrap"><TabsTrigger value="usuarios">Usuários</TabsTrigger><TabsTrigger value="solicitacoes">Solicitações de Alteração/Exclusão</TabsTrigger></TabsList>
-    <TabsContent value="usuarios" className="mt-6"><UsuariosTab meuId={userId} /></TabsContent>
+    <TabsContent value="usuarios" className="mt-6"><UsuariosTab meuId={userId} isMaster={isMaster} /></TabsContent>
     <TabsContent value="solicitacoes" className="mt-6"><SolicitacoesTab /></TabsContent>
   </Tabs>;
 }

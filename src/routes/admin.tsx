@@ -1,8 +1,8 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useMemo, useEffect, type FormEvent } from "react";
 import { toast } from "sonner";
-import { ExternalLink, Pencil, Search, Trash2, Tv, UserPlus, X } from "lucide-react";
+import { ExternalLink, Pencil, Search, Trash2, Tv, UserPlus, X, Users, Calendar, Image, MessageSquare, ShieldCheck } from "lucide-react";
 import { SiteLayout } from "@/components/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,7 @@ import { EditMemberDialog, RequestMemberDialog, RegisterMemberDialog } from "@/c
 import { FeedbackTab } from "@/components/FeedbackTab";
 import { MemberAvatar } from "@/components/MemberAvatar";
 import { getPinState, listAreaMembers } from "@/lib/members.functions";
-import { memberPermissions, showPinCreation } from "@/lib/member-rules";
+import { memberPermissions, type Permissions, showPinCreation } from "@/lib/member-rules";
 import { ConfirmAction } from "@/components/ConfirmAction";
 import { EventEditDialog, PhotoEditDialog, MyRequests } from "@/components/ManagementDialogs";
 import { AttendanceTab } from "@/components/AttendanceTab";
@@ -47,6 +47,20 @@ export const Route = createFileRoute("/admin")({
       { name: "robots", content: "noindex" },
     ],
   }),
+  beforeLoad: async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      throw redirect({ to: "/admin", search: { redirect: window.location.pathname + window.location.search } });
+    }
+    const { data: profile } = await supabase.from("profiles").select("papel, status_acesso").eq("id", user.id).maybeSingle();
+    if (!profile || profile.status_acesso !== "Aprovado") {
+      throw redirect({ to: "/admin" });
+    }
+    const permissions = memberPermissions(profile.papel, true);
+    if (!permissions.membersView && !permissions.attendanceView && !permissions.eventsView && !permissions.photosView && !permissions.feedbackView) {
+      throw redirect({ to: "/" });
+    }
+  },
   component: AdminPage,
 });
 
@@ -151,7 +165,7 @@ function PinCard({ userId }: { userId: string }) {
   );
 }
 
-function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; userId: string; common?: boolean }) {
+function MembersTab({ permissions, userId }: { permissions: Permissions; userId: string }) {
   const qc = useQueryClient();
   const list = useServerFn(listAreaMembers);
   const { data, isPending, isError, refetch } = useQuery({ queryKey: ["members-area", userId], queryFn: () => list() });
@@ -287,12 +301,18 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
   };
 
   const remove = async (id: string) => {
-    if (await excluirOuSolicitar("members" satisfies TabelaAlvo, id, isMaster)) refresh();
+    if (await excluirOuSolicitar("members" satisfies TabelaAlvo, id, permissions.membersDelete)) refresh();
   };
 
+  const canCreate = permissions.membersCreate;
+  const canEdit = permissions.membersEdit;
+  const canDelete = permissions.membersDelete;
+  const canRequestChange = permissions.membersRequestChange;
+  const isReadOnly = !canCreate && !canEdit && !canDelete && !canRequestChange;
+
   return (
-    <div className={common ? "grid gap-8" : "grid gap-8 lg:grid-cols-[380px_1fr] items-start"}>
-      {!common && (
+    <div className="grid gap-8 lg:grid-cols-[380px_1fr] items-start">
+      {canCreate && (
         <form onSubmit={submit} className="surface-card grid gap-3 p-5 h-fit w-full">
           <h2 className="font-display text-xl">Novo membro</h2>
           <Field label="Nome completo"><Input name="full_name" required /></Field>
@@ -340,11 +360,9 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
       )}
 
       <div className="grid content-start gap-3 min-w-0">
-        {/* Caixa de pesquisa e filtro de função dos membros */}
-        {!common && (data ?? []).length > 0 && (
+        {!isReadOnly && (data ?? []).length > 0 && (
           <div className="space-y-2">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              {/* Caixa de pesquisa (busca a partir de 3 caracteres) */}
               <div className="relative flex-1">
                 <div className="relative flex items-center">
                   <Search className="absolute left-3 size-4 text-muted-foreground pointer-events-none" />
@@ -377,7 +395,6 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
                   )}
                 </div>
 
-                {/* Dropdown com os nomes para seleção a partir de 3 caracteres */}
                 {isDropdownOpen && searchQuery.trim().length >= 3 && (
                   <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-lg">
                     {searchResults.length === 0 ? (
@@ -412,7 +429,6 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
                 )}
               </div>
 
-              {/* Caixa de seleção para filtrar por função */}
               <div className="w-full sm:w-48 shrink-0">
                 <Select
                   value={roleFilter}
@@ -471,12 +487,14 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
           )}
           {data?.length === 0 && (
             <li className="text-sm text-muted-foreground">
-              {common ? (
+              {isReadOnly ? (
                 <div className="surface-card p-6 text-center space-y-4">
                   <p>Nenhum cadastro de membro vinculado à sua conta no momento.</p>
-                  <Button onClick={() => setShowRegisterDialog(true)}>
-                    <UserPlus className="mr-2 size-4" /> Cadastrar meus dados para aprovação do líder
-                  </Button>
+                  {canRequestChange && (
+                    <Button onClick={() => setShowRegisterDialog(true)}>
+                      <UserPlus className="mr-2 size-4" /> Cadastrar meus dados para aprovação do líder
+                    </Button>
+                  )}
                 </div>
               ) : (
                 "Nenhum membro cadastrado."
@@ -489,65 +507,56 @@ function MembersTab({ isMaster, userId, common = false }: { isMaster: boolean; u
             </li>
           )}
           {displayedMembers.map((m) => (
-            <li key={m.id} className={common ? "surface-card grid gap-3 p-3" : "surface-card flex items-center justify-between gap-3 p-3"}>
+            <li key={m.id} className="surface-card flex items-center justify-between gap-3 p-3">
               <div className="flex min-w-0 items-center gap-3">
                 <MemberAvatar photoUrl={m.photo_url} name={m.full_name} size="md" />
                 <div className="min-w-0">
                   <p className="truncate font-medium">{m.full_name}</p>
-                  <p className={common ? "break-words text-sm text-muted-foreground" : "truncate text-xs text-muted-foreground"}>
+                  <p className="truncate text-xs text-muted-foreground">
                     {m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}
                   </p>
                 </div>
               </div>
-              {common ? (
-                <Button variant="outline" onClick={() => setRequesting(m)}>Solicitar Alteração</Button>
-              ) : (
-                <div className="flex shrink-0 gap-1">
+              <div className="flex shrink-0 gap-1">
+                {canEdit && (
                   <Button size="icon" variant="ghost" aria-label={`Editar ${m.full_name}`} title="Editar membro" onClick={() => setEditing(m)}>
                     <Pencil className="size-4" />
                   </Button>
-                  <Button size="icon" variant="ghost" aria-label="Remover" title="Excluir membro" onClick={() => setRemoving(m.id)}>
+                )}
+                {(canDelete || canRequestChange) && (
+                  <Button size="icon" variant="ghost" aria-label="Remover" title={canDelete ? "Excluir membro" : "Solicitar exclusão"} onClick={() => setRemoving(m.id)}>
                     <Trash2 className="size-4" />
                   </Button>
-                </div>
-              )}
-              {common && (
-                <dl className="col-span-full grid gap-2 text-sm">
-                  {[
-                    ["Nascimento", m.birth_date],
-                    ["Bio", m.bio],
-                    ["Latitude", m.latitude],
-                    ["Longitude", m.longitude],
-                    ["Mostrar no mapa", m.show_on_map ? "Sim" : "Não"],
-                  ].map(([label, value]) => (
-                    <div key={String(label)}>
-                      <dt className="text-muted-foreground">{label}</dt>
-                      <dd className="break-words">{value ?? "—"}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
+                )}
+                {canRequestChange && !canEdit && !canDelete && (
+                  <Button size="icon" variant="outline" aria-label="Solicitar alteração" title="Solicitar alteração" onClick={() => setRequesting(m)}>
+                    <MessageSquare className="size-4" />
+                  </Button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
       </div>
 
-      {editing && <EditMemberDialog member={editing} isMaster={isMaster} userId={userId} onClose={() => setEditing(null)} />}
-      {requesting && <RequestMemberDialog member={requesting} onClose={() => setRequesting(null)} />}
-      {showRegisterDialog && <RegisterMemberDialog onClose={() => setShowRegisterDialog(false)} />}
-      <ConfirmAction
-        open={removing !== null}
-        onClose={() => setRemoving(null)}
-        title={isMaster ? "Excluir membro?" : "Solicitar exclusão?"}
-        description={isMaster ? "O membro será excluído. Esta ação não pode ser desfeita." : "O Master analisará o pedido antes de excluir este membro."}
-        actionLabel={isMaster ? "Excluir" : "Enviar pedido"}
-        onConfirm={async () => { if (removing) await remove(removing); }}
-      />
+      {canEdit && editing && <EditMemberDialog member={editing} isMaster={permissions.membersDelete} userId={userId} onClose={() => setEditing(null)} />}
+      {canRequestChange && requesting && <RequestMemberDialog member={requesting} onClose={() => setRequesting(null)} />}
+      {canRequestChange && showRegisterDialog && <RegisterMemberDialog onClose={() => setShowRegisterDialog(false)} />}
+      {(canDelete || canRequestChange) && (
+        <ConfirmAction
+          open={removing !== null}
+          onClose={() => setRemoving(null)}
+          title={canDelete ? "Excluir membro?" : "Solicitar exclusão?"}
+          description={canDelete ? "O membro será excluído. Esta ação não pode ser desfeita." : "O Master analisará o pedido antes de excluir este membro."}
+          actionLabel={canDelete ? "Excluir" : "Enviar pedido"}
+          onConfirm={async () => { if (removing) await remove(removing); }}
+        />
+      )}
     </div>
   );
 }
 
-function EventsTab({ isMaster }: { isMaster: boolean }) {
+function EventsTab({ permissions }: { permissions: Permissions }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<CellEvent | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -619,24 +628,36 @@ function EventsTab({ isMaster }: { isMaster: boolean }) {
     refresh();
   };
   const remove = async (id: string) => {
-    if (await excluirOuSolicitar("events" satisfies TabelaAlvo, id, isMaster)) refresh();
+    if (await excluirOuSolicitar("events" satisfies TabelaAlvo, id, permissions.eventsDelete)) refresh();
   };
+
+  const canCreate = permissions.eventsCreate;
+  const canEdit = permissions.eventsEdit;
+  const canDelete = permissions.eventsDelete;
+  const isReadOnly = !canCreate && !canEdit && !canDelete;
+
+  if (!permissions.eventsView) {
+    return <div className="surface-card p-6 text-center"><p className="text-sm text-muted-foreground">Acesso negado: você não tem permissão para visualizar eventos.</p></div>;
+  }
+
   return (
     <div className="grid gap-8 lg:grid-cols-2">
-      <form onSubmit={submit} className="surface-card grid gap-3 p-5">
-        <h2 className="font-display text-xl">Novo evento</h2>
-        <Field label="Título"><Input name="title" required /></Field>
-        <Field label="Categoria"><Input name="category" placeholder="Reunião de célula" /></Field>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Início"><Input name="starts_at" type="datetime-local" required /></Field>
-          <Field label="Término"><Input name="ends_at" type="datetime-local" /></Field>
-        </div>
-        <Field label="Tema"><Input name="topic" /></Field>
-        <Field label="Endereço"><Input name="address" /></Field>
-        <Field label="Link do evento (opcional)"><Input name="link" type="url" placeholder="https://..." /></Field>
-        <Field label="Descrição"><Textarea name="description" rows={2} /></Field>
-        <Button>Salvar</Button>
-      </form>
+      {canCreate && (
+        <form onSubmit={submit} className="surface-card grid gap-3 p-5">
+          <h2 className="font-display text-xl">Novo evento</h2>
+          <Field label="Título"><Input name="title" required /></Field>
+          <Field label="Categoria"><Input name="category" placeholder="Reunião de célula" /></Field>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Início"><Input name="starts_at" type="datetime-local" required /></Field>
+            <Field label="Término"><Input name="ends_at" type="datetime-local" /></Field>
+          </div>
+          <Field label="Tema"><Input name="topic" /></Field>
+          <Field label="Endereço"><Input name="address" /></Field>
+          <Field label="Link do evento (opcional)"><Input name="link" type="url" placeholder="https://..." /></Field>
+          <Field label="Descrição"><Textarea name="description" rows={2} /></Field>
+          <Button>Salvar</Button>
+        </form>
+      )}
       <ul className="grid content-start gap-2 min-w-0">
         {(data ?? []).map((ev) => (
           <li key={ev.id} className="surface-card flex items-center justify-between gap-3 p-3">
@@ -654,17 +675,22 @@ function EventsTab({ isMaster }: { isMaster: boolean }) {
                 </a>
               )}
             </div>
-            <div className="flex shrink-0 gap-1"><Button size="icon" variant="ghost" aria-label={`Editar ${ev.title}`} title="Editar evento" onClick={() => setEditing(ev)}><Pencil className="size-4" /></Button><Button size="icon" variant="ghost" aria-label="Remover" title="Excluir evento" onClick={() => setRemoving(ev.id)}><Trash2 className="size-4" /></Button></div>
+            <div className="flex shrink-0 gap-1">
+              {canEdit && <Button size="icon" variant="ghost" aria-label={`Editar ${ev.title}`} title="Editar evento" onClick={() => setEditing(ev)}><Pencil className="size-4" /></Button>}
+              {(canDelete || permissions.eventsRequestChange) && <Button size="icon" variant="ghost" aria-label="Remover" title={canDelete ? "Excluir evento" : "Solicitar exclusão"} onClick={() => setRemoving(ev.id)}><Trash2 className="size-4" /></Button>}
+            </div>
           </li>
         ))}
       </ul>
-      {editing && <EventEditDialog event={editing} onClose={() => setEditing(null)} />}
-      <ConfirmAction open={removing !== null} onClose={() => setRemoving(null)} title={isMaster ? "Excluir registro?" : "Solicitar exclusão?"} description={isMaster ? "Esta exclusão não pode ser desfeita." : "O Master analisará o pedido antes de excluir o registro."} actionLabel={isMaster ? "Excluir" : "Enviar pedido"} onConfirm={async () => { if (removing) await remove(removing); }} />
+      {canEdit && editing && <EventEditDialog event={editing} onClose={() => setEditing(null)} />}
+      {(canDelete || permissions.eventsRequestChange) && (
+        <ConfirmAction open={removing !== null} onClose={() => setRemoving(null)} title={canDelete ? "Excluir registro?" : "Solicitar exclusão?"} description={canDelete ? "Esta exclusão não pode ser desfeita." : "O Master analisará o pedido antes de excluir o registro."} actionLabel={canDelete ? "Excluir" : "Enviar pedido"} onConfirm={async () => { if (removing) await remove(removing); }} />
+      )}
     </div>
   );
 }
 
-function PhotosTab({ isMaster }: { isMaster: boolean }) {
+function PhotosTab({ permissions }: { permissions: Permissions }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<GalleryPhoto | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
@@ -696,32 +722,49 @@ function PhotosTab({ isMaster }: { isMaster: boolean }) {
     }
   };
   const remove = async (id: string) => {
-    if (await excluirOuSolicitar("gallery_photos" satisfies TabelaAlvo, id, isMaster)) refresh();
+    if (await excluirOuSolicitar("gallery_photos" satisfies TabelaAlvo, id, permissions.photosDelete)) refresh();
   };
+
+  const canCreate = permissions.photosCreate;
+  const canEdit = permissions.photosEdit;
+  const canDelete = permissions.photosDelete;
+  const isReadOnly = !canCreate && !canEdit && !canDelete;
+
+  if (!permissions.photosView) {
+    return <div className="surface-card p-6 text-center"><p className="text-sm text-muted-foreground">Acesso negado: você não tem permissão para visualizar fotos.</p></div>;
+  }
+
   return (
     <div className="grid gap-8 lg:grid-cols-2">
-      <form onSubmit={submit} className="surface-card grid gap-3 p-5">
-        <h2 className="font-display text-xl">Enviar foto</h2>
-        <Field label="Arquivo"><Input name="file" type="file" accept="image/*" required /></Field>
-        <Field label="Título"><Input name="title" /></Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Categoria"><Input name="category" placeholder="Célula" /></Field>
-          <Field label="Data"><Input name="taken_on" type="date" /></Field>
-        </div>
-        <Field label="Descrição"><Textarea name="description" rows={2} /></Field>
-        <Button disabled={busy}>{busy ? "Enviando..." : "Enviar"}</Button>
-      </form>
+      {canCreate && (
+        <form onSubmit={submit} className="surface-card grid gap-3 p-5">
+          <h2 className="font-display text-xl">Enviar foto</h2>
+          <Field label="Arquivo"><Input name="file" type="file" accept="image/*" required /></Field>
+          <Field label="Título"><Input name="title" /></Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Categoria"><Input name="category" placeholder="Célula" /></Field>
+            <Field label="Data"><Input name="taken_on" type="date" /></Field>
+          </div>
+          <Field label="Descrição"><Textarea name="description" rows={2} /></Field>
+          <Button disabled={busy}>{busy ? "Enviando..." : "Enviar"}</Button>
+        </form>
+      )}
       <ul className="grid content-start gap-2 min-w-0">
         {(data ?? []).map((p) => (
           <li key={p.id} className="surface-card flex items-center justify-between gap-3 p-3">
             <StoragePhoto value={p.image_url} alt={p.title ?? "Foto da célula"} className="size-14 shrink-0 rounded object-cover" />
             <div className="min-w-0 flex-1"><p className="truncate font-medium">{p.title ?? "Sem título"}</p><p className="text-xs text-muted-foreground">{p.category}</p></div>
-            <div className="flex shrink-0 gap-1"><Button size="icon" variant="ghost" aria-label="Editar foto" title="Editar foto" onClick={() => setEditing(p)}><Pencil className="size-4" /></Button><Button size="icon" variant="ghost" aria-label="Remover" title="Excluir foto" onClick={() => setRemoving(p.id)}><Trash2 className="size-4" /></Button></div>
+            <div className="flex shrink-0 gap-1">
+              {canEdit && <Button size="icon" variant="ghost" aria-label="Editar foto" title="Editar foto" onClick={() => setEditing(p)}><Pencil className="size-4" /></Button>}
+              {(canDelete || permissions.photosRequestChange) && <Button size="icon" variant="ghost" aria-label="Remover" title={canDelete ? "Excluir foto" : "Solicitar exclusão"} onClick={() => setRemoving(p.id)}><Trash2 className="size-4" /></Button>}
+            </div>
           </li>
         ))}
       </ul>
-      {editing && <PhotoEditDialog photo={editing} onClose={() => setEditing(null)} />}
-      <ConfirmAction open={removing !== null} onClose={() => setRemoving(null)} title={isMaster ? "Excluir registro?" : "Solicitar exclusão?"} description={isMaster ? "Esta exclusão não pode ser desfeita." : "O Master analisará o pedido antes de excluir o registro."} actionLabel={isMaster ? "Excluir" : "Enviar pedido"} onConfirm={async () => { if (removing) await remove(removing); }} />
+      {canEdit && editing && <PhotoEditDialog photo={editing} onClose={() => setEditing(null)} />}
+      {(canDelete || permissions.photosRequestChange) && (
+        <ConfirmAction open={removing !== null} onClose={() => setRemoving(null)} title={canDelete ? "Excluir registro?" : "Solicitar exclusão?"} description={canDelete ? "Esta exclusão não pode ser desfeita." : "O Master analisará o pedido antes de excluir o registro."} actionLabel={canDelete ? "Excluir" : "Enviar pedido"} onConfirm={async () => { if (removing) await remove(removing); }} />
+      )}
     </div>
   );
 }
@@ -751,6 +794,14 @@ function AdminPage() {
     queryFn: () => listArea(),
   });
 
+  const showMembersTab = permissions.membersView;
+  const showAttendanceTab = permissions.attendanceView;
+  const showEventsTab = permissions.eventsView;
+  const showPhotosTab = permissions.photosView;
+  const showFeedbackTab = permissions.feedbackView;
+
+  const defaultTab = showMembersTab ? "membros" : showFeedbackTab ? "feedback" : "membros";
+
   return (
     <SiteLayout>
       <section className="mx-auto w-full max-w-6xl px-5 py-14">
@@ -776,8 +827,8 @@ function AdminPage() {
                 <Button variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
               </div>
             </div>
-            {permissions.request && <div className="mt-6"><MembersTab key={user.id} isMaster={false} userId={user.id} common /></div>}
-            {permissions.request && <MyRequests userId={user.id} />}
+            {showMembersTab && <div className="mt-6"><MembersTab key={user.id} permissions={permissions} userId={user.id} /></div>}
+            {showFeedbackTab && <MyRequests userId={user.id} />}
             <PinCard userId={user.id} />
           </>
         ) : (
@@ -791,29 +842,33 @@ function AdminPage() {
                 <Button variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
               </div>
             </div>
-            <Tabs defaultValue="membros" className="mt-8">
-              <TabsList className="h-auto flex-wrap">
-                <TabsTrigger value="membros">Membros</TabsTrigger>
-                <TabsTrigger value="frequencia">Frequência</TabsTrigger>
-                <TabsTrigger value="eventos">Eventos</TabsTrigger>
-                <TabsTrigger value="fotos">Fotos</TabsTrigger>
-                <TabsTrigger value="feedback">Fale com o Líder / Sugestões</TabsTrigger>
-                <a
-                  href="https://kingstudio-gamma.vercel.app/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background cursor-pointer transition-all hover:bg-background/80 hover:text-foreground text-muted-foreground gap-1.5"
-                >
-                  <Tv className="size-4" />
-                  Projetor
-                </a>
-              </TabsList>
-              <TabsContent value="membros" className="mt-6"><MembersTab key={user.id} isMaster={isMaster} userId={user.id} /></TabsContent>
-              <TabsContent value="frequencia" className="mt-6"><AttendanceTab isMaster={isMaster} members={areaMembers ?? []} /></TabsContent>
-              <TabsContent value="eventos" className="mt-6"><EventsTab isMaster={isMaster} /></TabsContent>
-              <TabsContent value="fotos" className="mt-6"><PhotosTab isMaster={isMaster} /></TabsContent>
-              <TabsContent value="feedback" className="mt-6"><FeedbackTab user={user} profile={profile} /></TabsContent>
-            </Tabs>
+            {(showMembersTab || showAttendanceTab || showEventsTab || showPhotosTab || showFeedbackTab) && (
+              <Tabs defaultValue={defaultTab} className="mt-8">
+                <TabsList className="h-auto flex-wrap">
+                  {showMembersTab && <TabsTrigger value="membros"><Users className="mr-2 size-4" />Membros</TabsTrigger>}
+                  {showAttendanceTab && <TabsTrigger value="frequencia"><Calendar className="mr-2 size-4" />Frequência</TabsTrigger>}
+                  {showEventsTab && <TabsTrigger value="eventos"><Calendar className="mr-2 size-4" />Eventos</TabsTrigger>}
+                  {showPhotosTab && <TabsTrigger value="fotos"><Image className="mr-2 size-4" />Fotos</TabsTrigger>}
+                  {showFeedbackTab && <TabsTrigger value="feedback"><MessageSquare className="mr-2 size-4" />Fale com o Líder / Sugestões</TabsTrigger>}
+                  {permissions.projectorAccess && (
+                    <a
+                      href="https://kingstudio-gamma.vercel.app/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background cursor-pointer transition-all hover:bg-background/80 hover:text-foreground text-muted-foreground gap-1.5"
+                    >
+                      <Tv className="size-4" />
+                      Projetor
+                    </a>
+                  )}
+                </TabsList>
+                {showMembersTab && <TabsContent value="membros" className="mt-6"><MembersTab key={user.id} permissions={permissions} userId={user.id} /></TabsContent>}
+                {showAttendanceTab && <TabsContent value="frequencia" className="mt-6"><AttendanceTab isMaster={isMaster} members={areaMembers ?? []} /></TabsContent>}
+                {showEventsTab && <TabsContent value="eventos" className="mt-6"><EventsTab permissions={permissions} /></TabsContent>}
+                {showPhotosTab && <TabsContent value="fotos" className="mt-6"><PhotosTab permissions={permissions} /></TabsContent>}
+                {showFeedbackTab && <TabsContent value="feedback" className="mt-6"><FeedbackTab user={user} profile={profile} /></TabsContent>}
+              </Tabs>
+            )}
             <PinCard userId={user.id} />
           </>
         )}

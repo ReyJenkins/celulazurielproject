@@ -27,7 +27,96 @@ export const requestMemberSchema = z.object({ id: z.string().uuid(), patch: pers
 export function changedPersonalFields(original: Record<string, unknown>, next: Record<string, unknown>) {
   return Object.fromEntries(Object.keys(requestFields).filter((key) => (original[key] ?? null) !== (next[key] ?? null)).map((key) => [key, next[key] ?? null]));
 }
-export function memberPermissions(role: string | null, approved: boolean) {
-  return { edit: approved && (role === "Master" || role === "Admin"), request: approved && role === "Comum", approvals: approved && role === "Master" };
+export type UserRole = "Master" | "Admin" | "Comum" | null;
+export interface Permissions {
+  // Member management
+  membersView: boolean;
+  membersCreate: boolean;
+  membersEdit: boolean;
+  membersDelete: boolean;
+  membersRequestChange: boolean;
+  // Attendance
+  attendanceView: boolean;
+  attendanceManage: boolean;
+  // Events
+  eventsView: boolean;
+  eventsCreate: boolean;
+  eventsEdit: boolean;
+  eventsDelete: boolean;
+  eventsRequestChange: boolean;
+  // Photos
+  photosView: boolean;
+  photosCreate: boolean;
+  photosEdit: boolean;
+  photosDelete: boolean;
+  photosRequestChange: boolean;
+  // Feedback
+  feedbackView: boolean;
+  feedbackCreate: boolean;
+  // Approvals
+  approvalsView: boolean;
+  approvalsManage: boolean;
+  // Projector
+  projectorAccess: boolean;
+  // Profile
+  profileEdit: boolean;
+  changePassword: boolean;
+}
+export function memberPermissions(role: UserRole, approved: boolean): Permissions {
+  const isMaster = role === "Master";
+  const isAdmin = role === "Admin";
+  const isComum = role === "Comum";
+  const base = approved && (isMaster || isAdmin || isComum);
+
+  if (!approved) {
+    return {
+      membersView: false, membersCreate: false, membersEdit: false, membersDelete: false, membersRequestChange: false,
+      attendanceView: false, attendanceManage: false,
+      eventsView: false, eventsCreate: false, eventsEdit: false, eventsDelete: false, eventsRequestChange: false,
+      photosView: false, photosCreate: false, photosEdit: false, photosDelete: false, photosRequestChange: false,
+      feedbackView: false, feedbackCreate: false,
+      approvalsView: false, approvalsManage: false,
+      projectorAccess: false,
+      profileEdit: false, changePassword: false,
+    };
+  }
+
+  if (isMaster) {
+    return {
+      membersView: true, membersCreate: true, membersEdit: true, membersDelete: true, membersRequestChange: false,
+      attendanceView: true, attendanceManage: true,
+      eventsView: true, eventsCreate: true, eventsEdit: true, eventsDelete: true, eventsRequestChange: false,
+      photosView: true, photosCreate: true, photosEdit: true, photosDelete: true, photosRequestChange: false,
+      feedbackView: true, feedbackCreate: true,
+      approvalsView: true, approvalsManage: true,
+      projectorAccess: true,
+      profileEdit: true, changePassword: true,
+    };
+  }
+
+  if (isAdmin) {
+    return {
+      membersView: true, membersCreate: true, membersEdit: true, membersDelete: true, membersRequestChange: false,
+      attendanceView: true, attendanceManage: true,
+      eventsView: true, eventsCreate: true, eventsEdit: true, eventsDelete: true, eventsRequestChange: false,
+      photosView: true, photosCreate: true, photosEdit: true, photosDelete: true, photosRequestChange: false,
+      feedbackView: true, feedbackCreate: true,
+      approvalsView: true, approvalsManage: true,
+      projectorAccess: true,
+      profileEdit: true, changePassword: true,
+    };
+  }
+
+  // Comum
+  return {
+    membersView: true, membersCreate: false, membersEdit: false, membersDelete: false, membersRequestChange: true,
+    attendanceView: false, attendanceManage: false,
+    eventsView: false, eventsCreate: false, eventsEdit: false, eventsDelete: false, eventsRequestChange: false,
+    photosView: false, photosCreate: false, photosEdit: false, photosDelete: false, photosRequestChange: false,
+    feedbackView: true, feedbackCreate: true,
+    approvalsView: false, approvalsManage: false,
+    projectorAccess: false,
+    profileEdit: true, changePassword: true,
+  };
 }
 export function showPinCreation(hasPin: boolean | undefined) { return hasPin === false; }
