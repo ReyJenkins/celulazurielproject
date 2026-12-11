@@ -28,7 +28,13 @@ export const Route = createFileRoute("/aprovacoes")({
     ],
   }),
   beforeLoad: async ({ location }) => {
-    const { data: { user } } = await supabase.auth.getUser();
+    let user = null;
+    try {
+      const { data } = await supabase.auth.getUser();
+      user = data.user;
+    } catch {
+      // Ignore auth errors during transition
+    }
     if (!user) {
       throw redirect({ 
         to: "/admin", 
