@@ -12,9 +12,8 @@ import { Select, SelectTrigger, SelectContent, SelectValue, SelectItem } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { StoragePhoto } from "@/components/StoragePhoto";
 import type { AdminMember } from "@/lib/cell-data";
-import { z } from "zod";
 import { editAreaMember, requestAreaMemberChange, requestInitialMemberRegistration } from "@/lib/members.functions";
-import { editMemberSchema, memberPatchSchema, requestFields, changedPersonalFields, requestMemberSchema } from "@/lib/member-rules";
+import { editMemberSchema, requestFields, changedPersonalFields, requestMemberSchema } from "@/lib/member-rules";
 import { fetchAddressByCep, formatCep, formatPhone, geocodeAddress, DEFAULT_COORDINATES } from "@/lib/geo";
 
 function Field({ label, children }: { label: string; children: ReactNode }) { return <label className="grid gap-1.5"><Label asChild><span>{label}</span></Label>{children}</label>; }
@@ -73,7 +72,7 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
   });
 
   const mutation = useMutation({
-    mutationFn: async (payload: { id: string; patch: z.infer<typeof memberPatchSchema>; user_id?: string | null | undefined }) => {
+    mutationFn: async (payload: { id: string; patch: any; user_id?: string | null }) => {
       const updateData =
         payload.user_id !== undefined
           ? { ...payload.patch, user_id: payload.user_id }
