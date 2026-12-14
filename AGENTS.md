@@ -14,3 +14,4 @@
 - Shared member dialogs and the approvals panel are reusable UI modules; leader-area tabs own approvals navigation, while the existing approvals URL stays compatible.
 - Ownership transfers use a serialized authenticated database RPC with deferred exactly-one enforcement; direct role selectors never offer Master, preventing partial transfers.
 - Personal change requests use a strict partial-field payload and omit unchanged values; metadata edits use authenticated editor functions, and destructive actions use ConfirmAction.
+- Meeting and attendance reads require approved editors; anonymous photo reads require a public gallery or member reference, keeping unpublished uploads private.

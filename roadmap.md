@@ -1,4 +1,8 @@
 # Leader area refinements
+- [x] Resolve preview compilation errors and keep approvals restricted to Master; six rule tests pass.
+- [x] Restrict meeting and attendance reads to approved editors; verified applied policies.
+- [x] Restrict public photo reads to published references; all 16 public-page images load.
+- [ ] Public-photo scanner exception awaits user approval; only published references are publicly readable.
 - [x] Unique Master and atomic ownership transfer with confirmation; database regression checks passed.
 - [x] Multi-field personal requests and request history.
 - [x] Event editing, photo thumbnails/metadata editing and styled deletion confirmations.
