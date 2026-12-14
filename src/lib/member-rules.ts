@@ -101,7 +101,7 @@ export function memberPermissions(role: UserRole, approved: boolean): Permission
       eventsView: true, eventsCreate: true, eventsEdit: true, eventsDelete: true, eventsRequestChange: false,
       photosView: true, photosCreate: true, photosEdit: true, photosDelete: true, photosRequestChange: false,
       feedbackView: true, feedbackCreate: true,
-      approvalsView: true, approvalsManage: true,
+      approvalsView: false, approvalsManage: false,
       projectorAccess: true,
       profileEdit: true, changePassword: true,
     };

@@ -113,22 +113,13 @@ export const publicMembersQuery = {
 export const eventsQuery = {
   queryKey: ["events"],
   queryFn: async (): Promise<CellEvent[]> => {
-    const res = await supabase
+    const { data, error } = await supabase
       .from("events")
-      .select("id, title, description, topic, category, address, starts_at, ends_at, link")
+      .select("id, title, description, topic, category, address, starts_at, ends_at")
       .order("starts_at");
 
-    if (res.error && isMissingColumnError(res.error, "link")) {
-      const fallback = await supabase
-        .from("events")
-        .select("id, title, description, topic, category, address, starts_at, ends_at")
-        .order("starts_at");
-      if (fallback.error) throw fallback.error;
-      return (fallback.data ?? []).map((row) => parseEventRecord(row));
-    }
-
-    if (res.error) throw res.error;
-    return (res.data ?? []).map((row) => parseEventRecord(row));
+    if (error) throw error;
+    return (data ?? []).map((row) => parseEventRecord(row));
   },
 };
 

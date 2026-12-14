@@ -72,7 +72,7 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
   });
 
   const mutation = useMutation({
-    mutationFn: async (payload: { id: string; patch: any; user_id?: string | null }) => {
+    mutationFn: async (payload: { id: string; patch: any; user_id?: string | null | undefined }) => {
       const updateData =
         payload.user_id !== undefined
           ? { ...payload.patch, user_id: payload.user_id }
