@@ -14,6 +14,98 @@ export type Database = {
   }
   public: {
     Tables: {
+      cell_attendance: {
+        Row: {
+          created_at: string
+          id: string
+          is_visitor: boolean
+          meeting_id: string
+          member_id: string | null
+          present: boolean
+          visitor_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          is_visitor?: boolean
+          meeting_id: string
+          member_id?: string | null
+          present?: boolean
+          visitor_name?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_visitor?: boolean
+          meeting_id?: string
+          member_id?: string | null
+          present?: boolean
+          visitor_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cell_attendance_meeting_id_fkey"
+            columns: ["meeting_id"]
+            isOneToOne: false
+            referencedRelation: "cell_meetings"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cell_attendance_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "cell_attendance_member_id_fkey"
+            columns: ["member_id"]
+            isOneToOne: false
+            referencedRelation: "members_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cell_meetings: {
+        Row: {
+          created_at: string
+          date: string
+          id: string
+          leader_id: string | null
+          location: string | null
+          notes: string | null
+          topic: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          date: string
+          id?: string
+          leader_id?: string | null
+          location?: string | null
+          notes?: string | null
+          topic?: string | null
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          id?: string
+          leader_id?: string | null
+          location?: string | null
+          notes?: string | null
+          topic?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cell_meetings_leader_id_fkey"
+            columns: ["leader_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       events: {
         Row: {
           address: string | null
@@ -23,11 +115,11 @@ export type Database = {
           description: string | null
           ends_at: string | null
           id: string
-          link: string | null
           starts_at: string
           title: string
           topic: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           category?: string
@@ -36,7 +128,6 @@ export type Database = {
           description?: string | null
           ends_at?: string | null
           id?: string
-          link?: string | null
           starts_at: string
           title: string
           topic?: string | null
@@ -49,7 +140,6 @@ export type Database = {
           description?: string | null
           ends_at?: string | null
           id?: string
-          link?: string | null
           starts_at?: string
           title?: string
           topic?: string | null
@@ -75,6 +165,7 @@ export type Database = {
           taken_on: string | null
           title: string | null
         }
+        ComputedFields: never
         Insert: {
           category?: string
           created_at?: string
@@ -111,6 +202,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           data_acesso?: string
           id?: string
@@ -141,6 +233,7 @@ export type Database = {
           longitude: number
           name: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           criado_por?: string | null
@@ -187,6 +280,7 @@ export type Database = {
           updated_at: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           bio?: string | null
@@ -250,6 +344,7 @@ export type Database = {
           status_acesso: Database["public"]["Enums"]["status_acesso"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email?: string | null
@@ -287,6 +382,7 @@ export type Database = {
           tabela_alvo: string
           tipo_solicitacao: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           dados_novos?: Json | null
@@ -335,6 +431,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -362,6 +459,7 @@ export type Database = {
           photo_url: string | null
           role_title: string | null
         }
+        ComputedFields: never
         Insert: {
           bio?: string | null
           birth_date?: string | null
@@ -398,14 +496,14 @@ export type Database = {
         }
         Returns: boolean
       }
-      is_editor: { Args: never; Returns: boolean }
-      is_master: { Args: never; Returns: boolean }
+      is_editor: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_master: { Args: Record<PropertyKey, never>; Returns: boolean }
       meu_papel: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["papel_usuario"]
       }
-      registrar_acesso: { Args: never; Returns: undefined }
-      tem_pin: { Args: never; Returns: boolean }
+      registrar_acesso: { Args: Record<PropertyKey, never>; Returns: undefined }
+      tem_pin: { Args: Record<PropertyKey, never>; Returns: boolean }
       transferir_titularidade_master: {
         Args: { novo_master_id: string }
         Returns: undefined
