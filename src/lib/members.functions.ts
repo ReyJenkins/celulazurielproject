@@ -6,9 +6,10 @@ import { editMemberSchema, requestMemberSchema } from "./member-rules";
 export const listAreaMembers = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   const { data: role, error: roleError } = await context.supabase.rpc("meu_papel");
   if (roleError || !role) throw new Error("Acesso não aprovado");
-  let query = context.supabase.from("members").select("id, full_name, role_title, photo_url, bio, birth_date, latitude, longitude, phone, address, show_on_map, user_id").order("full_name");
-  if (role === "Comum") query = query.eq("user_id", context.userId);
-  const { data, error } = await query;
+  const { data, error } = await context.supabase
+    .from("members")
+    .select("id, full_name, role_title, photo_url, bio, birth_date, latitude, longitude, phone, address, show_on_map, user_id")
+    .order("full_name");
   if (error) throw new Error(error.message);
   return data ?? [];
 });

@@ -26,6 +26,6 @@ export async function solicitar(tabela: TabelaAlvo, id: string, tipo: "Edição"
     else toast.error(error.message);
     return false;
   }
-  toast.success("Solicitação enviada para aprovação do Master");
+  toast.success("Solicitação enviada para aprovação da liderança");
   return false;
 }

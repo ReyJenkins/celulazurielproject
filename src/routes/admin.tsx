@@ -165,7 +165,7 @@ function PinCard({ userId }: { userId: string }) {
   );
 }
 
-function MembersTab({ permissions, userId }: { permissions: Permissions; userId: string }) {
+function MembersTab({ permissions, userId, isMaster }: { permissions: Permissions; userId: string; isMaster: boolean }) {
   const qc = useQueryClient();
   const list = useServerFn(listAreaMembers);
   const { data, isPending, isError, refetch } = useQuery({ queryKey: ["members-area", userId], queryFn: () => list() });
@@ -311,7 +311,7 @@ function MembersTab({ permissions, userId }: { permissions: Permissions; userId:
   const isReadOnly = !canCreate && !canEdit && !canDelete && !canRequestChange;
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[380px_1fr] items-start">
+    <div className={canCreate ? "grid gap-8 lg:grid-cols-[380px_1fr] items-start" : "grid gap-8 items-start"}>
       {canCreate && (
         <form onSubmit={submit} className="surface-card grid gap-3 p-5 h-fit w-full">
           <h2 className="font-display text-xl">Novo membro</h2>
@@ -360,7 +360,7 @@ function MembersTab({ permissions, userId }: { permissions: Permissions; userId:
       )}
 
       <div className="grid content-start gap-3 min-w-0">
-        {!isReadOnly && (data ?? []).length > 0 && (
+        {!isPending && (data ?? []).length > 0 && (
           <div className="space-y-2">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <div className="relative flex-1">
@@ -511,7 +511,14 @@ function MembersTab({ permissions, userId }: { permissions: Permissions; userId:
               <div className="flex min-w-0 items-center gap-3">
                 <MemberAvatar photoUrl={m.photo_url} name={m.full_name} size="md" />
                 <div className="min-w-0">
-                  <p className="truncate font-medium">{m.full_name}</p>
+                  <p className="truncate font-medium">
+                    {m.full_name}
+                    {m.user_id === userId && (
+                      <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                        Seu cadastro
+                      </span>
+                    )}
+                  </p>
                   <p className="truncate text-xs text-muted-foreground">
                     {m.role_title} · {m.phone ?? "sem telefone"} · {m.address ?? "sem endereço"}
                   </p>
@@ -523,14 +530,15 @@ function MembersTab({ permissions, userId }: { permissions: Permissions; userId:
                     <Pencil className="size-4" />
                   </Button>
                 )}
-                {(canDelete || canRequestChange) && (
-                  <Button size="icon" variant="ghost" aria-label="Remover" title={canDelete ? "Excluir membro" : "Solicitar exclusão"} onClick={() => setRemoving(m.id)}>
+                {canDelete && (
+                  <Button size="icon" variant="ghost" aria-label="Remover" title="Excluir membro" onClick={() => setRemoving(m.id)}>
                     <Trash2 className="size-4" />
                   </Button>
                 )}
-                {canRequestChange && !canEdit && !canDelete && (
-                  <Button size="icon" variant="outline" aria-label="Solicitar alteração" title="Solicitar alteração" onClick={() => setRequesting(m)}>
-                    <MessageSquare className="size-4" />
+                {canRequestChange && !canEdit && !canDelete && m.user_id === userId && (
+                  <Button size="sm" variant="outline" aria-label="Solicitar alteração" title="Solicitar alteração" onClick={() => setRequesting(m)}>
+                    <MessageSquare className="mr-1.5 size-4" />
+                    Solicitar alteração
                   </Button>
                 )}
               </div>
@@ -539,16 +547,16 @@ function MembersTab({ permissions, userId }: { permissions: Permissions; userId:
         </ul>
       </div>
 
-      {canEdit && editing && <EditMemberDialog member={editing} isMaster={permissions.membersDelete} userId={userId} onClose={() => setEditing(null)} />}
+      {canEdit && editing && <EditMemberDialog member={editing} isMaster={isMaster} userId={userId} onClose={() => setEditing(null)} />}
       {canRequestChange && requesting && <RequestMemberDialog member={requesting} onClose={() => setRequesting(null)} />}
       {canRequestChange && showRegisterDialog && <RegisterMemberDialog onClose={() => setShowRegisterDialog(false)} />}
-      {(canDelete || canRequestChange) && (
+      {canDelete && (
         <ConfirmAction
           open={removing !== null}
           onClose={() => setRemoving(null)}
-          title={canDelete ? "Excluir membro?" : "Solicitar exclusão?"}
-          description={canDelete ? "O membro será excluído. Esta ação não pode ser desfeita." : "O Master analisará o pedido antes de excluir este membro."}
-          actionLabel={canDelete ? "Excluir" : "Enviar pedido"}
+          title="Excluir membro?"
+          description="O membro será excluído. Esta ação não pode ser desfeita."
+          actionLabel="Excluir"
           onConfirm={async () => { if (removing) await remove(removing); }}
         />
       )}
@@ -803,24 +811,11 @@ function AdminPage() {
             </div>
             <PinCard userId={user.id} />
           </>
-        ) : !isLeader ? (
-          <>
-            <div className="surface-card mx-auto max-w-md p-6 text-center">
-              <h1 className="font-display text-2xl">Meus dados</h1>
-              <p className="mt-1 text-sm text-muted-foreground">Área do Membro</p>
-              <div className="mt-4 flex justify-center gap-2">
-                <Button variant="outline" onClick={() => supabase.auth.signOut()}>Sair</Button>
-              </div>
-            </div>
-            {showMembersTab && <div className="mt-6"><MembersTab key={user.id} permissions={permissions} userId={user.id} /></div>}
-            {showFeedbackTab && <MyRequests userId={user.id} />}
-            <PinCard userId={user.id} />
-          </>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <p className="eyebrow">Área do líder</p>
+                <p className="eyebrow">{isLeader ? "Área do líder" : "Área do Membro"}</p>
                 <h1 className="mt-1 font-display text-3xl">Gestão da célula</h1>
               </div>
               <div className="flex items-center gap-2">
@@ -847,13 +842,14 @@ function AdminPage() {
                     </a>
                   )}
                 </TabsList>
-                {showMembersTab && <TabsContent value="membros" className="mt-6"><MembersTab key={user.id} permissions={permissions} userId={user.id} /></TabsContent>}
+                {showMembersTab && <TabsContent value="membros" className="mt-6"><MembersTab key={user.id} permissions={permissions} userId={user.id} isMaster={isMaster} /></TabsContent>}
                 {showAttendanceTab && <TabsContent value="frequencia" className="mt-6"><AttendanceTab isMaster={isMaster} members={areaMembers ?? []} /></TabsContent>}
                 {showEventsTab && <TabsContent value="eventos" className="mt-6"><EventsTab permissions={permissions} /></TabsContent>}
                 {showPhotosTab && <TabsContent value="fotos" className="mt-6"><PhotosTab permissions={permissions} /></TabsContent>}
                 {showFeedbackTab && <TabsContent value="feedback" className="mt-6"><FeedbackTab user={user} profile={profile} /></TabsContent>}
               </Tabs>
             )}
+            {!isLeader && <MyRequests userId={user.id} />}
             <PinCard userId={user.id} />
           </>
         )}

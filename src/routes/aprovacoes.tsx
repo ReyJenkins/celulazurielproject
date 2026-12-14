@@ -3,7 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { TransferMasterDialog } from "@/components/TransferMasterDialog";
-import { transferMaster } from "@/lib/management.functions";
+import { transferMaster, updateRequest, deleteRequest } from "@/lib/management.functions";
+import { Pencil, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { ConfirmAction } from "@/components/ConfirmAction";
 import { toast } from "sonner";
 import { SiteLayout } from "@/components/SiteLayout";
 import { Button } from "@/components/ui/button";
@@ -102,8 +106,8 @@ function UsuariosTab({ meuId, isMaster }: { meuId: string; isMaster: boolean }) 
                   {eu ? <span className="text-xs text-muted-foreground">Você</span> : (
                     <div className="flex flex-wrap justify-end gap-2">
                       {isMaster && <Button size="sm" variant="outline" disabled={u.status_acesso !== "Aprovado"} onClick={() => setTarget(u)}>Transferir Titularidade Master</Button>}
-                      <Button size="sm" disabled={u.status_acesso === "Aprovado"} onClick={() => update(u.id, { status_acesso: "Aprovado" })}>Aprovar</Button>
-                      <Button size="sm" variant="outline" disabled={u.status_acesso === "Bloqueado"} onClick={() => update(u.id, { status_acesso: "Bloqueado" })}>Desaprovar</Button>
+                      <Button size="sm" disabled={u.status_acesso === "Aprovado" || (u.papel === "Master" && !isMaster)} onClick={() => update(u.id, { status_acesso: "Aprovado" })}>Aprovar</Button>
+                      <Button size="sm" variant="outline" disabled={u.status_acesso === "Bloqueado" || (u.papel === "Master" && !isMaster)} onClick={() => update(u.id, { status_acesso: "Bloqueado" })}>Desaprovar</Button>
                     </div>
                   )}
                 </td>
@@ -125,6 +129,12 @@ function UsuariosTab({ meuId, isMaster }: { meuId: string; isMaster: boolean }) 
 
 function SolicitacoesTab() {
   const qc = useQueryClient();
+  const [editing, setEditing] = useState<(Solicitacao & { solicitante: string }) | null>(null);
+  const [rawJson, setRawJson] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const saveReq = useServerFn(updateRequest);
+  const removeReq = useServerFn(deleteRequest);
+
   const { data } = useQuery({
     queryKey: ["solicitacoes-pendentes"],
     queryFn: async () => {
@@ -142,6 +152,27 @@ function SolicitacoesTab() {
     if (error) { toast.error(error.message); return; }
     toast.success(aprovar ? "Solicitação aprovada e aplicada" : "Solicitação recusada");
     void qc.invalidateQueries();
+  };
+  const handleSaveEdit = async () => {
+    if (!editing) return;
+    try {
+      const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+      await saveReq({ data: { id: editing.id, dados_novos: parsed } });
+      toast.success("Solicitação atualizada");
+      setEditing(null);
+      void qc.invalidateQueries({ queryKey: ["solicitacoes-pendentes"] });
+    } catch (e) {
+      toast.error((e as Error).message || "JSON inválido");
+    }
+  };
+  const handleDelete = async (id: string) => {
+    try {
+      await removeReq({ data: { id } });
+      toast.success("Solicitação excluída");
+      void qc.invalidateQueries({ queryKey: ["solicitacoes-pendentes"] });
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
   };
   if (data && data.length === 0) return <p className="text-sm text-muted-foreground">Nenhuma solicitação pendente.</p>;
   return (
@@ -161,7 +192,15 @@ function SolicitacoesTab() {
               <td className="p-3">{s.solicitante}</td>
               <td className="max-w-xs p-3"><code className="break-all text-xs">{s.dados_novos ? JSON.stringify(s.dados_novos) : s.registro_id}</code></td>
               <td className="p-3 text-right">
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
+                  {s.tipo_solicitacao === "Edição" && (
+                    <Button size="icon" variant="ghost" title="Editar solicitação" aria-label="Editar solicitação" onClick={() => { setEditing(s); setRawJson(JSON.stringify(s.dados_novos ?? {}, null, 2)); }}>
+                      <Pencil className="size-4" />
+                    </Button>
+                  )}
+                  <Button size="icon" variant="ghost" title="Excluir solicitação" aria-label="Excluir solicitação" onClick={() => setDeletingId(s.id)}>
+                    <Trash2 className="size-4" />
+                  </Button>
                   <Button size="sm" onClick={() => decidir(s.id, true)}>Aprovar</Button>
                   <Button size="sm" variant="outline" onClick={() => decidir(s.id, false)}>Recusar</Button>
                 </div>
@@ -170,6 +209,28 @@ function SolicitacoesTab() {
           ))}
         </tbody>
       </table>
+      {editing && (
+        <Dialog open onOpenChange={(v) => { if (!v) setEditing(null); }}>
+          <DialogContent className="w-[calc(100%-2rem)]" aria-describedby={undefined}>
+            <DialogHeader><DialogTitle>Editar dados da solicitação</DialogTitle></DialogHeader>
+            <div className="grid gap-3">
+              <Textarea rows={8} value={rawJson} onChange={(e) => setRawJson(e.target.value)} className="font-mono text-xs" />
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => setEditing(null)}>Cancelar</Button>
+                <Button onClick={() => void handleSaveEdit()}>Salvar</Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+      <ConfirmAction
+        open={deletingId !== null}
+        onClose={() => setDeletingId(null)}
+        title="Excluir solicitação?"
+        description="A solicitação será removida permanentemente."
+        actionLabel="Excluir"
+        onConfirm={async () => { if (deletingId) await handleDelete(deletingId); }}
+      />
     </div>
   );
 }
@@ -201,9 +262,12 @@ function AprovacoesPage() {
 export function ApprovalsPanel({ userId, isMaster }: { userId: string; isMaster: boolean }) {
   const { user, isMaster: currentIsMaster } = useLeader();
   if (!currentIsMaster && user?.id !== userId) return null;
-  return <Tabs defaultValue="usuarios" className="mt-4">
-    <TabsList className="h-auto flex-wrap"><TabsTrigger value="usuarios">Usuários</TabsTrigger><TabsTrigger value="solicitacoes">Solicitações de Alteração/Exclusão</TabsTrigger></TabsList>
-    <TabsContent value="usuarios" className="mt-6"><UsuariosTab meuId={userId} isMaster={isMaster} /></TabsContent>
+  return <Tabs defaultValue={isMaster ? "usuarios" : "solicitacoes"} className="mt-4">
+    <TabsList className="h-auto flex-wrap">
+      {isMaster && <TabsTrigger value="usuarios">Usuários</TabsTrigger>}
+      <TabsTrigger value="solicitacoes">Solicitações de Alteração/Exclusão</TabsTrigger>
+    </TabsList>
+    {isMaster && <TabsContent value="usuarios" className="mt-6"><UsuariosTab meuId={userId} isMaster={isMaster} /></TabsContent>}
     <TabsContent value="solicitacoes" className="mt-6"><SolicitacoesTab /></TabsContent>
   </Tabs>;
 }

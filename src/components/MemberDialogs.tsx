@@ -163,7 +163,8 @@ export function EditMemberDialog({ member, isMaster, userId, onClose }: { member
       ...(isMaster ? { user_id: account === "none" ? null : account } : {})
     });
     if (!parsed.success) { toast.error(parsed.error.issues[0]?.message ?? "Revise os dados"); return; }
-    mutation.mutate(parsed.data);
+    const { user_id, ...rest } = parsed.data;
+    mutation.mutate(user_id !== undefined ? { ...rest, user_id } : rest);
   };
 
   return <Dialog open onOpenChange={(open) => { if (!open && !mutation.isPending && !uploadingPhoto) onClose(); }}><DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto" aria-describedby={undefined}>

@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { Grape, Menu, User, LogOut, ChevronDown, Tv, KeyRound } from "lucide-react";
+import { Grape, Menu, User, LogOut, ChevronDown, Tv, KeyRound, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useLeader } from "@/lib/use-leader";
+import { memberPermissions } from "@/lib/member-rules";
 import { supabase } from "@/integrations/supabase/client";
 import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import {
@@ -27,10 +28,11 @@ const NAV = [
 export function SiteLayout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
-  const { user, profile, isLeader, loading } = useLeader();
+  const { user, profile, isLeader, approved, loading } = useLeader();
 
   const roleLabel = profile?.papel === "Comum" ? "Membro" : profile?.papel ?? "Convidado";
-  const portalLabel = isLeader ? "Área do líder" : "Meu Perfil";
+  const portalLabel = isLeader ? "Área do líder" : "Área do Líder";
+  const permissions = memberPermissions(profile?.papel ?? null, approved);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -91,24 +93,27 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                     <KeyRound className="mr-2 size-4" />
                     Alterar Senha
                   </DropdownMenuItem>
-                  {isLeader && profile?.papel === "Master" && (
+                  {permissions.approvalsView && (
                     <DropdownMenuItem asChild>
                       <Link to="/aprovacoes" className="cursor-pointer">
+                        <ShieldCheck className="mr-2 size-4" />
                         Central de Aprovações
                       </Link>
                     </DropdownMenuItem>
                   )}
-                  <DropdownMenuItem asChild>
-                    <a
-                      href="https://kingstudio-gamma.vercel.app/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="cursor-pointer"
-                    >
-                      <Tv className="mr-2 size-4" />
-                      Projetor
-                    </a>
-                  </DropdownMenuItem>
+                  {permissions.projectorAccess && (
+                    <DropdownMenuItem asChild>
+                      <a
+                        href="https://kingstudio-gamma.vercel.app/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="cursor-pointer"
+                      >
+                        <Tv className="mr-2 size-4" />
+                        Projetor
+                      </a>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     className="cursor-pointer text-destructive focus:text-destructive"
@@ -163,16 +168,28 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 >
                   {portalLabel}
                 </Link>
-                <a
-                  href="https://kingstudio-gamma.vercel.app/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setOpen(false)}
-                  className="flex items-center rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <Tv className="mr-2 size-4" />
-                  Projetor
-                </a>
+                {permissions.approvalsView && (
+                  <Link
+                    to="/aprovacoes"
+                    onClick={() => setOpen(false)}
+                    className="flex items-center rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <ShieldCheck className="mr-2 size-4" />
+                    Central de Aprovações
+                  </Link>
+                )}
+                {permissions.projectorAccess && (
+                  <a
+                    href="https://kingstudio-gamma.vercel.app/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setOpen(false)}
+                    className="flex items-center rounded-md px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <Tv className="mr-2 size-4" />
+                    Projetor
+                  </a>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"

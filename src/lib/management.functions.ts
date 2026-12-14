@@ -38,6 +38,37 @@ export const editPhoto = createServerFn({ method: "POST" }).middleware([requireS
  if (error) throw new Error(error.message); return row;
 });
 export const listMyRequests = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
- const { data, error } = await context.supabase.from("solicitacoes_alteracao").select("id, status, created_at, dados_novos").eq("solicitante_id", context.userId).order("created_at", { ascending: false });
+ const { data, error } = await context.supabase.from("solicitacoes_alteracao").select("id, tabela_alvo, registro_id, tipo_solicitacao, status, created_at, dados_novos").eq("solicitante_id", context.userId).order("created_at", { ascending: false });
  if (error) throw new Error(error.message); return data ?? [];
 });
+
+export const updateRequest = createServerFn({ method: "POST" })
+ .middleware([requireSupabaseAuth])
+ .inputValidator((v: unknown) =>
+  z.object({
+   id: z.string().uuid(),
+   dados_novos: z.record(z.unknown()),
+  }).strict().parse(v)
+ )
+ .handler(async ({ context, data }) => {
+  const { data: editor } = await context.supabase.rpc("is_editor");
+  if (!editor) throw new Error("Sem permissão para editar solicitações");
+  const { error } = await context.supabase
+   .from("solicitacoes_alteracao")
+   .update({ dados_novos: data.dados_novos as never })
+   .eq("id", data.id)
+   .eq("status", "Pendente");
+  if (error) throw new Error(error.message);
+  return { ok: true };
+ });
+
+export const deleteRequest = createServerFn({ method: "POST" })
+ .middleware([requireSupabaseAuth])
+ .inputValidator((v: unknown) => z.object({ id: z.string().uuid() }).strict().parse(v))
+ .handler(async ({ context, data }) => {
+  const { data: editor } = await context.supabase.rpc("is_editor");
+  if (!editor) throw new Error("Sem permissão para excluir solicitações");
+  const { error } = await context.supabase.from("solicitacoes_alteracao").delete().eq("id", data.id);
+  if (error) throw new Error(error.message);
+  return { ok: true };
+ });
