@@ -72,3 +72,50 @@ export const deleteRequest = createServerFn({ method: "POST" })
   if (error) throw new Error(error.message);
   return { ok: true };
  });
+
+export const deleteUserAccount = createServerFn({ method: "POST" })
+ .middleware([requireSupabaseAuth])
+ .inputValidator((v: unknown) => z.object({ id: z.string().uuid() }).strict().parse(v))
+ .handler(async ({ context, data }) => {
+  const { data: master } = await context.supabase.rpc("is_master");
+  if (!master) throw new Error("Apenas o Master pode excluir usuários");
+  if (data.id === context.userId) throw new Error("Você não pode excluir sua própria conta");
+
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data: targetProfile, error: profileErr } = await supabaseAdmin
+   .from("profiles")
+   .select("id, papel")
+   .eq("id", data.id)
+   .maybeSingle();
+  if (profileErr) throw new Error(profileErr.message);
+  if (targetProfile?.papel === "Master") {
+   throw new Error("Não é permitido excluir o usuário Master");
+  }
+  const { count: masterCount, error: masterCountErr } = await supabaseAdmin
+   .from("profiles")
+   .select("id", { count: "exact", head: true })
+   .eq("papel", "Master")
+   .eq("status_acesso", "Aprovado");
+  if (masterCountErr) throw new Error(masterCountErr.message);
+  if (!masterCount || masterCount < 1) {
+   throw new Error("Operação bloqueada: é obrigatório manter ao menos um Master ativo");
+  }
+
+  // Unlink member records before deleting user so historical member data is preserved
+  const { error: unlinkErr } = await supabaseAdmin
+   .from("members")
+   .update({ user_id: null })
+   .eq("user_id", data.id);
+  if (unlinkErr) throw new Error(unlinkErr.message);
+
+  // Revoke active sessions and hard-delete from Supabase Auth so the email can be reused
+  await supabaseAdmin.auth.admin.signOut(data.id, "global").catch(() => undefined);
+  const { error: authErr } = await supabaseAdmin.auth.admin.deleteUser(data.id, false);
+  if (authErr && !/not found/i.test(authErr.message)) {
+   throw new Error(authErr.message);
+  }
+
+  // Ensure no residual profile/role rows remain if auth user was already absent
+  await supabaseAdmin.from("profiles").delete().eq("id", data.id);
+  return { ok: true };
+ });

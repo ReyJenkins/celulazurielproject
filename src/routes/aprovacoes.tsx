@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { TransferMasterDialog } from "@/components/TransferMasterDialog";
-import { transferMaster, updateRequest, deleteRequest } from "@/lib/management.functions";
+import { transferMaster, updateRequest, deleteRequest, deleteUserAccount } from "@/lib/management.functions";
 import { Pencil, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,27 +31,34 @@ export const Route = createFileRoute("/aprovacoes")({
       { name: "robots", content: "noindex" },
     ],
   }),
-  beforeLoad: async ({ location }) => {
+  beforeLoad: async () => {
+    if (typeof window === "undefined") return;
     let user = null;
     try {
       const { data } = await supabase.auth.getUser();
       user = data.user;
     } catch {
-      // Ignore auth errors during transition
+      return;
     }
     if (!user) {
-      throw redirect({ 
-        to: "/admin", 
-        search: { redirect: location.pathname + location.search } 
-      });
-    }
-    const { data: profile } = await supabase.from("profiles").select("papel, status_acesso").eq("id", user.id).maybeSingle();
-    if (!profile || profile.status_acesso !== "Aprovado") {
       throw redirect({ to: "/admin" });
     }
-    const permissions = memberPermissions(profile.papel, true);
-    if (!permissions.approvalsView) {
-      throw redirect({ to: "/admin" });
+    try {
+      const { data: profile, error } = await supabase
+        .from("profiles")
+        .select("papel, status_acesso")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (error) return;
+      if (!profile || profile.status_acesso !== "Aprovado") {
+        throw redirect({ to: "/admin" });
+      }
+      const permissions = memberPermissions(profile.papel, true);
+      if (!permissions.approvalsView) {
+        throw redirect({ to: "/admin" });
+      }
+    } catch (err) {
+      if (err && typeof err === "object" && "to" in err) throw err;
     }
   },
   component: AprovacoesPage,
@@ -67,14 +74,25 @@ const TABELAS: Record<string, string> = { members: "Membros", events: "Eventos",
 function UsuariosTab({ meuId, isMaster }: { meuId: string; isMaster: boolean }) {
   const qc = useQueryClient();
   const [target, setTarget] = useState<Profile | null>(null);
+  const [deletingUser, setDeletingUser] = useState<Profile | null>(null);
   const transfer = useServerFn(transferMaster);
+  const removeUser = useServerFn(deleteUserAccount);
   const mutation = useMutation({ mutationFn: transfer, onSuccess: () => { toast.success("Titularidade transferida. Sua conta agora é Admin."); window.location.assign("/admin"); } });
-  const { data } = useQuery({
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => removeUser({ data: { id } }),
+    onSuccess: () => {
+      toast.success("Usuário excluído definitivamente. O e-mail já pode ser reutilizado.");
+      setDeletingUser(null);
+      void qc.invalidateQueries({ queryKey: ["profiles-all"] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["profiles-all"],
     queryFn: async () => {
       const { data, error } = await supabase.from("profiles").select("id, email, nome, papel, status_acesso").order("created_at");
       if (error) throw error;
-      return data as Profile[];
+      return (data ?? []) as Profile[];
     },
   });
   const update = async (id: string, patch: Partial<Profile>) => {
@@ -83,6 +101,16 @@ function UsuariosTab({ meuId, isMaster }: { meuId: string; isMaster: boolean }) 
     toast.success("Usuário atualizado");
     void qc.invalidateQueries({ queryKey: ["profiles-all"] });
   };
+  if (isPending) return <p className="text-sm text-muted-foreground">Carregando usuários...</p>;
+  if (isError) {
+    return (
+      <div className="surface-card p-6 text-center space-y-3">
+        <p className="text-sm text-destructive">Não foi possível carregar os usuários.</p>
+        <Button variant="outline" size="sm" onClick={() => void refetch()}>Tentar novamente</Button>
+      </div>
+    );
+  }
+  if (!data || data.length === 0) return <p className="text-sm text-muted-foreground">Nenhum usuário encontrado.</p>;
   return (
     <div className="surface-card overflow-x-auto">
       <table className="w-full text-sm">
@@ -90,7 +118,7 @@ function UsuariosTab({ meuId, isMaster }: { meuId: string; isMaster: boolean }) 
           <tr><th className="p-3">Usuário</th><th className="p-3">Acesso</th><th className="p-3">Nível</th><th className="p-3 text-right">Ações</th></tr>
         </thead>
         <tbody>
-          {(data ?? []).map((u) => {
+          {data.map((u) => {
             const eu = u.id === meuId;
             return (
               <tr key={u.id} className="border-t border-border/70">
@@ -108,6 +136,12 @@ function UsuariosTab({ meuId, isMaster }: { meuId: string; isMaster: boolean }) 
                       {isMaster && <Button size="sm" variant="outline" disabled={u.status_acesso !== "Aprovado"} onClick={() => setTarget(u)}>Transferir Titularidade Master</Button>}
                       <Button size="sm" disabled={u.status_acesso === "Aprovado" || (u.papel === "Master" && !isMaster)} onClick={() => update(u.id, { status_acesso: "Aprovado" })}>Aprovar</Button>
                       <Button size="sm" variant="outline" disabled={u.status_acesso === "Bloqueado" || (u.papel === "Master" && !isMaster)} onClick={() => update(u.id, { status_acesso: "Bloqueado" })}>Desaprovar</Button>
+                      {isMaster && u.papel !== "Master" && (
+                        <Button size="sm" variant="destructive" onClick={() => setDeletingUser(u)}>
+                          <Trash2 className="mr-1.5 size-3.5" />
+                          Excluir usuário
+                        </Button>
+                      )}
                     </div>
                   )}
                 </td>
@@ -123,6 +157,14 @@ function UsuariosTab({ meuId, isMaster }: { meuId: string; isMaster: boolean }) 
           await mutation.mutateAsync({ data: { id: t.id } });
         }}
       />
+      <ConfirmAction
+        open={deletingUser !== null}
+        onClose={() => setDeletingUser(null)}
+        title="Excluir usuário?"
+        description={`A conta de ${deletingUser?.email ?? "usuário"} será excluída definitivamente, permitindo reutilizar o e-mail em um novo cadastro.`}
+        actionLabel="Excluir"
+        onConfirm={async () => { if (deletingUser) await deleteMutation.mutateAsync(deletingUser.id); }}
+      />
     </div>
   );
 }
@@ -135,7 +177,7 @@ function SolicitacoesTab() {
   const saveReq = useServerFn(updateRequest);
   const removeReq = useServerFn(deleteRequest);
 
-  const { data } = useQuery({
+  const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["solicitacoes-pendentes"],
     queryFn: async () => {
       const [{ data: sol, error }, { data: perfis }] = await Promise.all([
@@ -144,7 +186,7 @@ function SolicitacoesTab() {
       ]);
       if (error) throw error;
       const nomes = new Map((perfis ?? []).map((p) => [p.id, p.nome ?? p.email]));
-      return (sol as Solicitacao[]).map((s) => ({ ...s, solicitante: nomes.get(s.solicitante_id) ?? "—" }));
+      return ((sol ?? []) as Solicitacao[]).map((s) => ({ ...s, solicitante: nomes.get(s.solicitante_id) ?? "—" }));
     },
   });
   const decidir = async (id: string, aprovar: boolean) => {
@@ -174,7 +216,16 @@ function SolicitacoesTab() {
       toast.error((e as Error).message);
     }
   };
-  if (data && data.length === 0) return <p className="text-sm text-muted-foreground">Nenhuma solicitação pendente.</p>;
+  if (isPending) return <p className="text-sm text-muted-foreground">Carregando solicitações...</p>;
+  if (isError) {
+    return (
+      <div className="surface-card p-6 text-center space-y-3">
+        <p className="text-sm text-destructive">Não foi possível carregar as solicitações.</p>
+        <Button variant="outline" size="sm" onClick={() => void refetch()}>Tentar novamente</Button>
+      </div>
+    );
+  }
+  if (!data || data.length === 0) return <p className="text-sm text-muted-foreground">Nenhuma solicitação pendente.</p>;
   return (
     <div className="surface-card overflow-x-auto">
       <table className="w-full text-sm">
@@ -260,8 +311,6 @@ function AprovacoesPage() {
 }
 
 export function ApprovalsPanel({ userId, isMaster }: { userId: string; isMaster: boolean }) {
-  const { user, isMaster: currentIsMaster } = useLeader();
-  if (!currentIsMaster && user?.id !== userId) return null;
   return <Tabs defaultValue={isMaster ? "usuarios" : "solicitacoes"} className="mt-4">
     <TabsList className="h-auto flex-wrap">
       {isMaster && <TabsTrigger value="usuarios">Usuários</TabsTrigger>}

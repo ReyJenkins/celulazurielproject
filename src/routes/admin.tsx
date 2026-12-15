@@ -109,7 +109,10 @@ function AuthForm() {
         await supabase.rpc("registrar_acesso" as never);
       } else {
         const { error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: `${window.location.origin}/admin` } });
-        if (error) { toast.error(error.message); return; }
+        if (error) {
+          toast.error(/already registered/i.test(error.message) ? "Este e-mail já está cadastrado. Faça login ou recupere sua senha." : error.message);
+          return;
+        }
         toast.success("Conta criada! Confirme pelo e-mail se solicitado e aguarde a liberação.");
       }
       window.location.assign("/admin");
